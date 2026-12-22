@@ -1,0 +1,23 @@
+[package]
+name = "mallard-foundry"
+version = "0.2.15"
+edition = "2024"
+# gpui uses std::mem::DropGuard, stable since 1.100.
+rust-version = "1.100"
+publish = false
+description = "Mallard for Palantir Foundry: browse and query a Foundry stack and ask Bill through Foundry, with no lake or local engine."
+
+[dependencies]
+mallard-desktop-foundry.workspace = true
+mallard-desktop-shell.workspace = true
+
+[dev-dependencies]
+anyhow = "1.0.105"
+arrow-array = "60.2.0"
+arrow-ipc = "60.2.0"
+arrow-schema = "60.2.0"
+gpui-kit = { version = "0.12.0", features = ["tree-sitter-sql", "test-support"] }
+mallard-agent-loop.workspace = true
+mallard-source.workspace = true
+serde_json = "1.0.154"
+tempfile = "3.27.0"

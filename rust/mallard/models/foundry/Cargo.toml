@@ -1,0 +1,13 @@
+[package]
+name = "mallard-model-foundry"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Claude through Foundry's LLM proxy: the models a Foundry token can use and the Messages API settings for them."
+
+[dependencies]
+anyhow = "1.0.105"
+foundry-ai = { git = "https://github.com/shpitdev/foundry-ai", tag = "foundry-ai-rs@0.1.0" }
+mallard-agent-loop.workspace = true
+mallard-model-anthropic.workspace = true
+uuid = { version = "1.29.3", features = ["v4"] }

@@ -1,0 +1,15 @@
+[package]
+name = "mallard-source"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "What every Mallard data source offers: a stored location, queries answered as Arrow, a catalog and, for some, a browsable tree."
+
+[dependencies]
+anyhow = "1.0.105"
+arrow-array = "60.2.0"
+arrow-json = "60.2.0"
+arrow-schema = "60.2.0"
+futures = "0.3.34"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["raw_value"] }

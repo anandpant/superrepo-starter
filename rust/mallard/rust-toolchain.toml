@@ -1,0 +1,4 @@
+# The desktop app's GPUI needs 1.100 (std::mem::DropGuard).
+[toolchain]
+channel = "1.100"
+components = ["rustfmt", "clippy"]

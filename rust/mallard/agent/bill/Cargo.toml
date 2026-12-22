@@ -1,0 +1,17 @@
+[package]
+name = "mallard-bill"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Bill, Mallard's own analyst: the model loop over the agent tools, and a local journey record for sources that keep none."
+
+[dependencies]
+anyhow = "1.0.105"
+async-channel = "2.5"
+mallard-agent-loop.workspace = true
+mallard-agent-tools.workspace = true
+mallard-journey.workspace = true
+mallard-source.workspace = true
+serde_json = "1.0.154"
+time = "0.3.55"
+uuid = { version = "1.29.3", features = ["serde", "v4"] }

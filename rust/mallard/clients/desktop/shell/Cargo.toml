@@ -1,0 +1,49 @@
+[package]
+name = "mallard-desktop-shell"
+version = "0.2.15"
+edition = "2024"
+# gpui uses std::mem::DropGuard, stable since 1.100.
+rust-version = "1.100"
+publish = false
+description = "The Mallard desktop window: Home, Explore, Ask and the Notebook, composed from the sources, models and features each app registers."
+
+[dependencies]
+anyhow = "1.0.105"
+arrow-array = { version = "60.2.0", features = ["chrono-tz"] }
+arrow-cast = { version = "60.2.0", features = ["prettyprint"] }
+arrow-json = "60.2.0"
+arrow-schema = "60.2.0"
+async-channel = "2.5"
+chrono = { version = "0.4.45", default-features = false, features = ["alloc", "clock"] }
+dirs = "6.0.0"
+gpui-kit = { version = "0.12.0", features = ["tree-sitter-sql"] }
+jsonxf = "1.1.1"
+lsp-types = { version = "0.97.0", features = ["proposed"] }
+mallard-agent-loop.workspace = true
+mallard-bill.workspace = true
+mallard-journey.workspace = true
+mallard-source.workspace = true
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["raw_value"] }
+sqlformat = "0.5.1"
+time = { version = "0.3.55", features = ["serde-well-known", "macros"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+futures = "0.3.34"
+uuid = { version = "1.29.3", features = ["serde", "v4"] }
+url = "2.5.9"
+tempfile = "3.27.0"
+
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dependencies]
+rustix = { version = "1.1", features = ["fs"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSApplication", "NSImage", "NSResponder"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSData", "NSString"] }
+
+[dev-dependencies]
+mallard-model-anthropic.workspace = true
+gpui-kit = { version = "0.12.0", features = ["tree-sitter-sql", "test-support"] }
+tempfile = "3.27.0"

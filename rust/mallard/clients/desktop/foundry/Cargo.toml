@@ -1,0 +1,15 @@
+[package]
+name = "mallard-desktop-foundry"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Palantir Foundry in the desktop: connecting a stack with a token, and Claude through Foundry for Bill, sharing one keychain entry."
+
+[dependencies]
+anyhow = "1.0.105"
+gpui-kit = { version = "0.12.0", features = ["tree-sitter-sql"] }
+mallard-desktop-shell.workspace = true
+mallard-agent-loop.workspace = true
+mallard-model-foundry.workspace = true
+mallard-source.workspace = true
+mallard-source-foundry.workspace = true

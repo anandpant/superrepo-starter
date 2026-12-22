@@ -1,0 +1,17 @@
+{
+  "tabs": [
+    { "title": "First", "sql": "SELECT 1" },
+    { "title": "Answer", "sql": "SELECT 42" }
+  ],
+  "active": 1,
+  "history": [
+    {
+      "sql": "SELECT 42",
+      "at": 1700000000,
+      "took_ms": 3,
+      "outcome": { "rows": { "rows": 1, "truncated": false } }
+    }
+  ],
+  "servers": ["http://localhost:8480", "http://localhost:8481"],
+  "server": "http://localhost:8481"
+}

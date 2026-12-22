@@ -1,0 +1,36 @@
+[workspace]
+members = [
+    "agent/bill",
+    "agent/loop",
+    "agent/tools",
+    "apps/mallard-foundry",
+    "clients/desktop/foundry",
+    "clients/desktop/shell",
+    "contracts/journey",
+    "contracts/source",
+    "contracts/tools",
+    "models/anthropic",
+    "models/foundry",
+    "sources/foundry",
+]
+resolver = "3"
+
+[workspace.dependencies]
+mallard-agent-loop = { path = "agent/loop" }
+mallard-agent-tools = { path = "agent/tools" }
+mallard-bill = { path = "agent/bill" }
+mallard-desktop-foundry = { path = "clients/desktop/foundry" }
+mallard-desktop-shell = { path = "clients/desktop/shell" }
+mallard-journey = { path = "contracts/journey" }
+mallard-model-anthropic = { path = "models/anthropic" }
+mallard-model-foundry = { path = "models/foundry" }
+mallard-source = { path = "contracts/source" }
+mallard-source-foundry = { path = "sources/foundry" }
+mallard-tools = { path = "contracts/tools" }
+
+[profile.dev.package.gpui-pre]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

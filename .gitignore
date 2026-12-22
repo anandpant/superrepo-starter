@@ -28,3 +28,5 @@ build/
 # Marketplace signing certificates from `foundry register`.
 # The private key stays outside the repo; keep the certs local too.
 .security/
+
+/rust/mallard/target/

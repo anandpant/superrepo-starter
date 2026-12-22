@@ -1,0 +1,9 @@
+[package]
+name = "mallard-tools"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Tool schemas, calls and outputs shared by model clients and tool implementations."
+
+[dependencies]
+serde_json = "1.0.154"

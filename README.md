@@ -8,6 +8,7 @@ It is the tooling [Codestrap](https://codestrap.me) uses to ship production apps
 ontology/                 ontology as code + seed data   → @ontology/sdk (generated)
 functions/typescript-functions/   a TypeScript function on the same SDK
 apps/web/                 Next.js todo app, local or deployed ontology
+rust/mallard/             optional Foundry desktop SQL client with Bill
 scripts/                  pnpm install auth, stack setup, CI deploy
 .github/workflows/        checks (Nx affected) and ontology deploy
 ```
@@ -79,6 +80,18 @@ From then on it is just `pnpm install`. CI skips the hook and passes tokens expl
 The `@foundry/*` and `@palantir/*` packages are not on npmjs.org. Every Foundry stack serves them from its own registry, so the URL has your stack's host in it. That host lives in two committed files: `.npmrc`, and `pnpm-lock.yaml`, which records the full download URL of each Foundry package. The starter cannot know your stack, so both files ship with `YOUR-STACK.palantirfoundry.com`, and `pnpm install` stops until it is replaced.
 
 `node scripts/set-foundry-stack.mjs <url>` replaces the host in both files. Run it once when you create your repo from the starter and commit the result. Teammates on the same stack then just run `pnpm install`.
+
+## Query Foundry from the desktop
+
+[Mallard Foundry](rust/mallard/README.md) is a standalone Rust app for macOS and Linux. Browse datasets and ontology objects, run SQL, or ask Bill a question and follow the cited queries in your local notebook. The app connects directly to your Foundry stack. Bill uses the stack’s model proxy.
+
+With Rust installed through rustup, run this from the repository root.
+
+```bash
+rust/mallard/clients/desktop/install.sh
+```
+
+The app builds independently of the web app and the local ontology. You can skip the Foundry CLI and pnpm setup if you only want the desktop client.
 
 ## Make it yours
 
