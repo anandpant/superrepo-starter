@@ -27,7 +27,7 @@ jobs:
       actions: read # nrwl/nx-set-shas finds the last successful run on main
       contents: read
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -84,7 +84,7 @@ jobs:
             nx-${{ matrix.target }}-${{ github.event.repository.default_branch }}-
 
       # Sets --base for `nx affected` to the last successful run on main.
-      - uses: nrwl/nx-set-shas@afb73a62d26e41464e9254689e1fd6122ee683c1 # v5.0.1
+      - uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5.1.0
 
       # Only what changed, cached by Nx.
       - run: pnpm exec nx affected -t "$TARGET"
@@ -97,7 +97,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
@@ -106,4 +106,4 @@ jobs:
           # setup-node caches pnpm by default when package.json names it.
           package-manager-cache: false
       # Prettier only; no install, so no registry tokens needed.
-      - run: npx --yes prettier@3.7.4 --check .
+      - run: npx --yes prettier@3.10.3 --check .

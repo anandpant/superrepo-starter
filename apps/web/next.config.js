@@ -19,7 +19,7 @@ const nextConfig = {
       ...config.resolve.alias,
       '@ontology/sdk': path.resolve(
         __dirname,
-        '../../ontology/osdk-output/ontology/dist',
+        '../../ontology/osdk-output/ontology/esm',
       ),
     };
     return config;

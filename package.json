@@ -17,23 +17,23 @@
     "format:check": "prettier --check ."
   },
   "devDependencies": {
-    "@types/node": "22.20.5",
-    "nx": "21.3.10",
-    "prettier": "3.7.4",
+    "@types/node": "22.20.8",
+    "nx": "21.6.11",
+    "prettier": "3.10.3",
     "typescript": "5.9.3"
   },
   "nx": {
     "includedScripts": []
   },
   "engines": {
-    "node": "22.23.4"
+    "node": "22.24.0"
   },
   "devEngines": {
     "runtime": {
       "name": "node",
-      "version": "22.23.4",
+      "version": "22.24.0",
       "onFail": "download"
     }
   },
-  "packageManager": "pnpm@11.3.0"
+  "packageManager": "pnpm@11.29.1"
 }

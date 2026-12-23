@@ -43,9 +43,15 @@ verifyDepsBeforeRun: false
 overrides:
   # One OSDK version everywhere, so the types of the app, ontology, functions
   # and the generated @ontology/sdk line up.
-  '@osdk/api': '2.57.0'
-  '@osdk/client': '2.57.0'
-  '@osdk/generator-converters.ontologyir': '2.57.0'
+  '@osdk/api': '2.106.0'
+  '@osdk/client': '2.106.0'
+  '@osdk/generator-converters.ontologyir': '2.106.0'
   '@foundry/functions-typescript-runtime-common': '0.51.0'
-
-managePackageManagerVersions: true
+  # The OSDK SDK generator asks for Rollup 3, whose only patched release fails
+  # the trust check above. It works on Rollup 4.
+  rollup: '4.71.1'
+  '@rollup/plugin-commonjs@28.0.0': '28.0.9'
+  # Next.js 15 pins a vulnerable PostCSS.
+  'next>postcss': '8.5.35'
+  # Nx 21 pins a vulnerable minimatch.
+  'nx>minimatch': '9.0.9'
