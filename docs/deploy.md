@@ -61,7 +61,7 @@ Open Ontology Manager and search for your `apiNamespace`. The `Task` object type
 Setup, once per repository. Until it's done, both workflows fail at **Check Foundry setup** with what's missing:
 
 1. Repository variable `FOUNDRY_URL`, for example `https://acme.palantirfoundry.com`, with no trailing slash (**Settings → Secrets and variables → Actions → Variables**).
-2. Repository secret `FOUNDRY_TOKEN`: a Foundry token that can read the SuperRepo npm registry. Both workflows install with it, and `checks.yml` also generates the OSDK with it. GitHub doesn't pass secrets to pull requests from forks or Dependabot, so `checks` fails on those.
+2. Repository secret `FOUNDRY_TOKEN`: a Foundry token. `checks.yml` downloads the Foundry CLI and generates the OSDK with it. GitHub doesn't pass secrets to pull requests from forks or Dependabot, so `checks` fails on those.
 3. Environment `foundry` with the secret `FOUNDRY_DEPLOY_TOKEN`: a Foundry token with DevOps publishing permission on the store and project. Add required reviewers to the environment if you want a human to approve each deploy. The job only runs on `main`, also when started by hand.
 
 The job ([`scripts/ci/deploy-ontology.sh`](../scripts/ci/deploy-ontology.sh)) installs the Foundry CLI and registers a runner-local signing key. It then builds the bundle with the next patch version and runs `foundry deploy`. Until `env.yml` is committed, it skips with a warning.

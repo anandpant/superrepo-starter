@@ -8,9 +8,6 @@ errors=()
 for name in "$@"; do
   [ -n "${!name:-}" ] || errors+=("Set the secret $name.")
 done
-if grep -qi 'YOUR-STACK\.palantirfoundry\.com' .npmrc; then
-  errors+=("Run 'node scripts/set-foundry-stack.mjs <url>' and commit .npmrc and pnpm-lock.yaml.")
-fi
 
 if [ "${#errors[@]}" -gt 0 ]; then
   for error in "${errors[@]}"; do echo "::error::$error"; done

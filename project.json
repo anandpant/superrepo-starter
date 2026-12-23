@@ -2,12 +2,6 @@
   "name": "superrepo-starter",
   "$schema": "node_modules/nx/schemas/project-schema.json",
   "targets": {
-    "test": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "node --test \"scripts/**/*.test.js\" \"scripts/**/*.test.mjs\""
-      }
-    },
     "status-server": {
       "executor": "nx:run-commands",
       "continuous": true,

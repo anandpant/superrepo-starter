@@ -1,7 +1,6 @@
 packages:
   - apps/*
   - ontology
-  - functions/*
 
 #region Supply chain security: https://pnpm.io/supply-chain-security
 
@@ -14,14 +13,6 @@ trustPolicy: no-downgrade
 # Skip the trust check for packages published more than 2 years ago,
 # which predate provenance and signatures.
 trustPolicyIgnoreAfter: 1051200
-
-# The Foundry registry does not answer the age and trust checks.
-trustPolicyExclude:
-  - '@foundry/*'
-  - '@palantir/*'
-minimumReleaseAgeExclude:
-  - '@foundry/*'
-  - '@palantir/*'
 #endregion
 
 # Dependencies allowed to run install scripts. Any other dependency with an
@@ -29,10 +20,7 @@ minimumReleaseAgeExclude:
 allowBuilds:
   esbuild: true
   nx: true
-  protobufjs: true
   sharp: true
-  '@foundry/functions-typescript-runtime': true
-  '@foundry/functions-typescript-runtime-reseed': true
 
 # Purge an out-of-date node_modules without asking, so CI never waits on a prompt.
 confirmModulesPurge: false
@@ -41,12 +29,11 @@ confirmModulesPurge: false
 verifyDepsBeforeRun: false
 
 overrides:
-  # One OSDK version everywhere, so the types of the app, ontology, functions
-  # and the generated @ontology/sdk line up.
+  # One OSDK version everywhere, so the types of the app, ontology and the
+  # generated @ontology/sdk line up.
   '@osdk/api': '2.106.0'
   '@osdk/client': '2.106.0'
   '@osdk/generator-converters.ontologyir': '2.106.0'
-  '@foundry/functions-typescript-runtime-common': '0.51.0'
   # The OSDK SDK generator asks for Rollup 3, whose only patched release fails
   # the trust check above. It works on Rollup 4.
   rollup: '4.71.1'
