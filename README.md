@@ -14,7 +14,7 @@ scripts/ci/               Foundry setup check and ontology deploy
 ## What you get
 
 - **A local ontology loop.** Change `ontology/src/ontology.mts` and the OSDK regenerates in seconds. Seed data reloads, and the editor flags every line that no longer fits the model. No deploy, no waiting.
-- **Next.js with the same loop.** Palantir ships a Vite plugin for the local ontology. `apps/web` brings the same bridge to Next.js: discovery, `/api` proxy, CA trust and seed reload. One switch picks the local or the deployed ontology, and the component code is the same in both modes.
+- **Task API.** The browser uses TanStack Query to call Next.js routes. Each route creates a task DAO with the caller’s ontology client. The list, create and complete delegates handle the ontology calls. The list refreshes after writes and every 15 seconds while the tab is visible.
 - **One push to production.** GitHub Actions checks only what changed (Nx affected), and a merge to `main` deploys the ontology to Foundry.
 
 ## Prerequisites
@@ -35,7 +35,7 @@ pnpm dev       # local ontology + Next.js on http://localhost:3000
 
 ### Try the loop
 
-1. **Break the model.** Delete `priority` from `Task` in `ontology/src/ontology.mts`. Seconds later `apps/web/src/components/Todos.tsx` shows `Property 'priority' does not exist`, and so do `pnpm typecheck` and CI.
+1. **Break the model.** Delete `priority` from `Task` in `ontology/src/ontology.mts`. Seconds later `apps/web/src/server/tasks/delegates/list-tasks.ts` shows `Property 'priority' does not exist`, and so do `pnpm typecheck` and CI.
 2. **Change the data.** Edit a task in `ontology/seed/001-tasks.mts`. The local ontology re-seeds and the page reloads.
 
 Schema and seed changes reset local data, so keep test data in the seed files.
@@ -47,16 +47,18 @@ Schema and seed changes reset local data, so keep test data in the seed files.
 | `pnpm dev`        | App against the local ontology (`nx run web:dev:local`)             |
 | `pnpm dev:remote` | App against the deployed ontology, with Foundry sign-in (`web:dev`) |
 | `pnpm typecheck`  | Regenerate the OSDK, then typecheck seed data and the app           |
-| `pnpm build`      | Static export of the app (`apps/web/out`)                           |
-| `pnpm test`       | Every project's `test` target (none yet)                            |
+| `pnpm build`      | Build the Next.js app and API routes                                |
+| `pnpm test`       | Run the task API tests against a fresh local ontology               |
 | `pnpm configure`  | Create the Foundry project and Marketplace store (first deploy)     |
 | `pnpm bundle`     | Build the signed Marketplace bundle (`build/store.zip`)             |
 | `pnpm nx graph`   | See how the projects and targets depend on each other               |
 
+Stop `pnpm dev` before running `pnpm test`. Both commands start the local ontology in this checkout. The tests use test tokens and write only to the local ontology.
+
 ## Deploy
 
 - **Ontology → Foundry.** Do the first deploy from your laptop, then merge to `main` and GitHub Actions deploys. See [docs/deploy.md](docs/deploy.md).
-- **App → anywhere.** `pnpm build` writes a static site to `apps/web/out`. Host it on Vercel, a bucket, Kubernetes or Foundry. To use the deployed ontology, create a public OAuth client in Developer Console and fill in `apps/web/.env.local` from [`.env.local.example`](apps/web/.env.local.example). For a hosted build, set `NEXT_PUBLIC_REDIRECT_URL` to `https://<your-host>/auth/callback/` and register that URL on the client too; `next build` bakes the value in.
+- **App → Next.js server.** Create a public OAuth client in Developer Console and fill in `apps/web/.env.local` from [the example](apps/web/.env.local.example). Register `https://<your-host>/auth/callback/` and set `NEXT_PUBLIC_REDIRECT_URL` to that URL before building. Run `pnpm build` followed by `pnpm --dir apps/web exec next start`, or deploy to a host that runs Next.js routes. Static hosting alone cannot serve the task API.
 
 ## Make it yours
 

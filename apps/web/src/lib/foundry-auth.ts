@@ -4,7 +4,7 @@ import { createPublicOauthClient } from '@osdk/oauth';
 
 const SCOPES = ['api:use-ontologies-read', 'api:use-ontologies-write'];
 
-export function getFoundryConfig() {
+function getFoundryConfig() {
   if (typeof window === 'undefined')
     throw new Error('Foundry public auth requires a browser.');
   const clientId = process.env.NEXT_PUBLIC_OSDK_CLIENT_ID;
@@ -28,15 +28,6 @@ export function getFoundryConfig() {
       );
   }
   return { clientId, foundryUrl: stack.origin, redirectUrl: redirect.href };
-}
-
-export function getOntologyRid(): string {
-  const rid = process.env.NEXT_PUBLIC_ONTOLOGY_RID;
-  if (!rid || !/^ri\.ontology\.[^.]+\.ontology\.[\w-]+$/.test(rid))
-    throw new Error(
-      'Set NEXT_PUBLIC_ONTOLOGY_RID to the deployed ontology RID in apps/web/.env.local.',
-    );
-  return rid;
 }
 
 let authClient: ReturnType<typeof createPublicOauthClient> | undefined;

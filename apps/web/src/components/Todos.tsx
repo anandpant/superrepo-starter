@@ -1,44 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import { createTask, task, updateTask } from '@ontology/sdk';
-import type { Osdk } from '@osdk/client';
-import { useOsdkAction, useOsdkObjects } from '@osdk/react';
+import { useTaskService } from '../hooks/useTaskService';
 import css from './Todos.module.css';
 
-const COMPLETE = 'Complete';
-
 export function Todos() {
-  const tasks = useOsdkObjects(task, { pageSize: 50, streamUpdates: true });
-  const create = useOsdkAction(createTask);
-  const update = useOsdkAction(updateTask);
+  const { tasks, create, complete } = useTaskService();
   const [title, setTitle] = useState('');
-  const [error, setError] = useState<string>();
-
-  async function run(action: () => Promise<unknown>) {
-    setError(undefined);
-    try {
-      await action();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : String(caught));
-    }
-  }
-
-  const addTask = () =>
-    run(async () => {
-      await create.applyAction({
-        id: `TASK-${crypto.randomUUID().slice(0, 8)}`,
-        title: title.trim(),
-        status: 'To do',
-        priority: 'Medium',
-      });
-      setTitle('');
-    });
-
-  const completeTask = (item: Osdk.Instance<task>) =>
-    run(() =>
-      update.applyAction({ objectToModifyParameter: item, status: COMPLETE }),
-    );
+  const error = create.error ?? complete.error;
 
   return (
     <section className={css.stack}>
@@ -46,7 +15,9 @@ export function Todos() {
         className={css.row}
         onSubmit={(event) => {
           event.preventDefault();
-          if (title.trim()) void addTask();
+          if (!title.trim() || create.isPending) return;
+          if (!complete.isPending) complete.reset();
+          create.mutate(title, { onSuccess: () => setTitle('') });
         }}
       >
         <input
@@ -54,6 +25,7 @@ export function Todos() {
           placeholder="What needs doing?"
           maxLength={500}
           value={title}
+          disabled={create.isPending}
           onChange={(event) => setTitle(event.currentTarget.value)}
         />
         <button type="submit" disabled={!title.trim() || create.isPending}>
@@ -63,7 +35,7 @@ export function Todos() {
 
       {error && (
         <p role="alert" className={css.error}>
-          {error}
+          {error.message}
         </p>
       )}
 
@@ -87,15 +59,20 @@ export function Todos() {
           <tbody>
             {tasks.data?.length ? (
               tasks.data.map((item) => (
-                <tr key={item.$primaryKey}>
+                <tr key={item.id}>
                   <td>{item.id}</td>
                   <td>{item.title}</td>
                   <td>{item.status ?? '-'}</td>
                   <td>{item.priority ?? '-'}</td>
                   <td>
                     <button
-                      disabled={update.isPending || item.status === COMPLETE}
-                      onClick={() => void completeTask(item)}
+                      disabled={
+                        complete.isPending || item.status === 'Complete'
+                      }
+                      onClick={() => {
+                        if (!create.isPending) create.reset();
+                        complete.mutate(item.id);
+                      }}
                     >
                       Mark complete
                     </button>

@@ -37,6 +37,19 @@
         "command": "node apps/web/scripts/await-ontology.cjs"
       }
     },
+    "test": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": [
+        "ontology:dev",
+        "superrepo-starter:status-server",
+        "await-ontology"
+      ],
+      "options": {
+        "cwd": "apps/web",
+        "command": "tsc -p tests/tsconfig.json && node --test tests/*.test.cjs"
+      }
+    },
     "typecheck": {
       "executor": "nx:run-commands",
       "dependsOn": ["ontology:build"],
