@@ -139,7 +139,7 @@ impl<P: Place> Ask<P> {
         events: &Sender<E>,
         cancel: &CancellationToken,
     ) -> Result<(), Failure> {
-        let tools = Tools::new(self.place.clone(), self.agent.clone());
+        let tools = Tools::new(self.place.clone(), self.agent.clone(), None);
         let bill = BillTurn {
             bill: Agent::new(self.model, crate::system_prompt(&self.place), tools),
             events,

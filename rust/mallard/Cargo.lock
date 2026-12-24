@@ -2209,8 +2209,8 @@ dependencies = [
 
 [[package]]
 name = "foundry-ai"
-version = "0.1.0"
-source = "git+https://github.com/shpitdev/foundry-ai?tag=foundry-ai-rs%400.1.0#bf63be7b63814cb4e06a234433c661bf8acbce89"
+version = "0.2.0"
+source = "git+https://github.com/shpitdev/foundry-ai?tag=foundry-ai-rs%400.2.0#e688331f25d7b26850e7924d1a8cacb3d766c829"
 
 [[package]]
 name = "freetype-sys"
@@ -4657,7 +4657,7 @@ dependencies = [
  "mallard-agent-loop",
  "mallard-bill",
  "mallard-journey",
- "mallard-model-anthropic",
+ "mallard-model-http",
  "mallard-source",
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
@@ -4676,14 +4676,15 @@ dependencies = [
 name = "mallard-foundry"
 version = "0.2.15"
 dependencies = [
- "anyhow",
  "arrow-array",
  "arrow-ipc",
  "arrow-schema",
  "gpui-kit",
  "mallard-agent-loop",
+ "mallard-bill",
  "mallard-desktop-foundry",
  "mallard-desktop-shell",
+ "mallard-model-http",
  "mallard-source",
  "serde_json",
  "tempfile",
@@ -4704,12 +4705,9 @@ dependencies = [
 name = "mallard-model-anthropic"
 version = "0.1.0"
 dependencies = [
- "anyhow",
- "fastrand",
  "mallard-agent-loop",
- "reqwest",
+ "mallard-model-http",
  "serde_json",
- "tokio",
 ]
 
 [[package]]
@@ -4720,7 +4718,21 @@ dependencies = [
  "foundry-ai",
  "mallard-agent-loop",
  "mallard-model-anthropic",
+ "mallard-model-http",
+ "serde_json",
  "uuid",
+]
+
+[[package]]
+name = "mallard-model-http"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "fastrand",
+ "mallard-agent-loop",
+ "reqwest",
+ "serde_json",
+ "tokio",
 ]
 
 [[package]]

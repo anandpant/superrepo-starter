@@ -11,6 +11,7 @@ members = [
     "contracts/tools",
     "models/anthropic",
     "models/foundry",
+    "models/http",
     "sources/foundry",
 ]
 resolver = "3"
@@ -24,6 +25,7 @@ mallard-desktop-shell = { path = "clients/desktop/shell" }
 mallard-journey = { path = "contracts/journey" }
 mallard-model-anthropic = { path = "models/anthropic" }
 mallard-model-foundry = { path = "models/foundry" }
+mallard-model-http = { path = "models/http" }
 mallard-source = { path = "contracts/source" }
 mallard-source-foundry = { path = "sources/foundry" }
 mallard-tools = { path = "contracts/tools" }

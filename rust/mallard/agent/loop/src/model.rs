@@ -25,6 +25,10 @@ pub enum Block {
     Text {
         text: String,
     },
+    #[serde(skip)]
+    Replay {
+        items: Vec<Value>,
+    },
     Thinking {
         thinking: String,
         signature: String,
@@ -79,6 +83,16 @@ impl Default for AssistantMessage {
             error: None,
             invalid_input: vec![],
             usage: Usage::default(),
+        }
+    }
+}
+
+impl From<ModelError> for AssistantMessage {
+    fn from(error: ModelError) -> Self {
+        Self {
+            stop_reason: StopReason::Error,
+            error: Some(error),
+            ..Default::default()
         }
     }
 }

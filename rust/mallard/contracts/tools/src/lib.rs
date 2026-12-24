@@ -12,7 +12,7 @@ pub struct ToolSpec {
 pub struct ToolOutput {
     pub content: String,
     pub is_error: bool,
-    pub finish: bool,
+    pub answer: Option<String>,
 }
 
 impl ToolOutput {
@@ -20,7 +20,7 @@ impl ToolOutput {
         Self {
             content: content.into(),
             is_error: false,
-            finish: false,
+            answer: None,
         }
     }
 
@@ -28,7 +28,7 @@ impl ToolOutput {
         Self {
             content: content.into(),
             is_error: true,
-            finish: false,
+            answer: None,
         }
     }
 }

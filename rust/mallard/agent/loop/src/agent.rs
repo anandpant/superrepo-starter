@@ -79,6 +79,7 @@ impl<T: Tools> Agent<T> {
             text: prompt.to_owned(),
         }]);
         for _ in 0..MAX_TURNS {
+            let mut wrote_text = false;
             let reply = self
                 .model
                 .stream(
@@ -87,7 +88,10 @@ impl<T: Tools> Agent<T> {
                         messages: &self.messages,
                         tools: &self.specs,
                     },
-                    &mut |text| on(Event::Text(text.to_owned())),
+                    &mut |text| {
+                        wrote_text |= !text.trim().is_empty();
+                        on(Event::Text(text.to_owned()));
+                    },
                     cancel,
                 )
                 .await;
@@ -154,14 +158,14 @@ impl<T: Tools> Agent<T> {
                 );
                 return Outcome::Aborted;
             };
-            let mut finished = false;
+            let mut answer = None;
             let mut results = Vec::with_capacity(calls.len());
             for ((id, ..), output) in calls.into_iter().zip(outputs) {
                 on(Event::ToolFinished {
                     id: id.clone(),
                     ok: !output.is_error,
                 });
-                finished |= output.finish && !output.is_error;
+                answer = answer.or(output.answer);
                 results.push(Block::ToolResult {
                     tool_use_id: id,
                     content: output.content,
@@ -169,7 +173,10 @@ impl<T: Tools> Agent<T> {
                 });
             }
             self.push_user(results);
-            if finished {
+            if let Some(answer) = answer {
+                if !wrote_text {
+                    on(Event::Text(answer));
+                }
                 return Outcome::Finished;
             }
         }

@@ -56,6 +56,16 @@ impl Rejection {
             (Some(401), _) | (_, "authentication_error") => {
                 return Self::credentials(account, &status);
             }
+            _ if !anthropic
+                && (error.kind.ends_with("DisabledForUser") || has(&["disabledforuser"])) =>
+            {
+                (
+                    format!(
+                        "Your Foundry account can’t use this model{status}. Choose another model."
+                    ),
+                    None,
+                )
+            }
             (Some(403), _) | (_, "permission_error") => (
                 format!(
                     "{provider} denied access{status}. Check access to this model or choose another model."
@@ -175,10 +185,7 @@ mod tests {
     fn anthropic(status: u16, detail: &str) -> Rejection {
         Rejection::new(
             Kind::AnthropicApiKey,
-            mallard_model_anthropic::response_error(
-                Some(status),
-                &json!({"error":{"message":detail}}),
-            ),
+            mallard_model_http::response_error(Some(status), &json!({"error":{"message":detail}})),
         )
     }
 
@@ -193,7 +200,7 @@ mod tests {
         assert!(problem.message.contains("2031-05-01 at 00:00 UTC"));
         let org = anthropic(400, "Organization spend limit reached");
         assert!(org.message.contains("organization spend limit"));
-        let cap = mallard_model_anthropic::response_error(
+        let cap = mallard_model_http::response_error(
             Some(429),
             &json!({"error":{"type":"rate_limit_error","details":{"error_code":"enforced_spend_limit_reached"}}}),
         );
@@ -216,7 +223,7 @@ mod tests {
         let validation = anthropic(400, "Invalid tool schema");
         assert_eq!(validation.recovery, None);
         assert!(validation.message.contains("Invalid tool schema"));
-        let foundry = mallard_model_anthropic::response_error(
+        let foundry = mallard_model_http::response_error(
             Some(401),
             &json!({"errorName":"MissingCredentials","errorCode":"UNAUTHORIZED"}),
         );
@@ -224,6 +231,17 @@ mod tests {
             Rejection::new(Kind::FoundryToken, foundry).recovery,
             Some(Recovery::Replace(Kind::FoundryToken))
         );
+    }
+
+    #[test]
+    fn a_disabled_model_does_not_ask_for_a_new_foundry_token() {
+        let error = mallard_model_http::response_error(
+            Some(403),
+            &json!({"errorName":"DisabledForUser","errorCode":"PERMISSION_DENIED"}),
+        );
+        let rejection = Rejection::new(Kind::FoundryToken, error);
+        assert_eq!(rejection.recovery, None);
+        assert!(rejection.message.contains("Choose another model"));
     }
 
     #[test]
@@ -247,7 +265,7 @@ mod tests {
                 rejection.message
             );
         }
-        let stream = mallard_model_anthropic::response_error(
+        let stream = mallard_model_http::response_error(
             None,
             &json!({"error":{"type":"overloaded_error","message":"Overloaded"}}),
         );

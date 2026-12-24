@@ -11,13 +11,15 @@ pub enum Lab {
     OpenAi,
     Antigravity,
     Palantir,
+    Cloudflare,
+    Aws,
     Custom,
 }
 
 const SIDE: Pixels = px(16.);
 
 impl Lab {
-    pub const TINTED: [(&str, &[u8]); 3] = [
+    pub const TINTED: [(&str, &[u8]); 4] = [
         (
             "labs/anthropic.svg",
             include_bytes!("../../icon/labs/anthropic.svg"),
@@ -30,10 +32,15 @@ impl Lab {
             "labs/palantir.svg",
             include_bytes!("../../icon/labs/palantir.svg"),
         ),
+        ("labs/aws.svg", include_bytes!("../../icon/labs/aws.svg")),
     ];
 
     fn coloured(self) -> Option<(&'static str, &'static [u8])> {
         match self {
+            Lab::Cloudflare => Some((
+                "lab-cloudflare",
+                include_bytes!("../../icon/labs/cloudflare.svg"),
+            )),
             Lab::Claude => Some(("lab-claude", include_bytes!("../../icon/labs/claude.svg"))),
             Lab::Antigravity => Some((
                 "lab-antigravity",
@@ -48,6 +55,7 @@ impl Lab {
             Lab::Anthropic => Self::TINTED[0].0.into(),
             Lab::OpenAi => Self::TINTED[1].0.into(),
             Lab::Palantir => Self::TINTED[2].0.into(),
+            Lab::Aws => Self::TINTED[3].0.into(),
             _ => IconName::SquareTerminal.path(),
         }
     }

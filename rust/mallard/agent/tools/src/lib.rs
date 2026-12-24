@@ -20,7 +20,7 @@ pub const ANSWER: &str = "answer";
 pub const DEFAULT_ROWS: u32 = 50;
 pub const LABEL: &str = "mallard.client";
 pub const PARTIAL: &str = "Partial result. A row or byte limit was reached. Filter or aggregate the query to see the rest.";
-pub const INSTRUCTIONS: &str = "Use one journey per question. Supply the user's question on the first tool call for it. A different question starts a new journey. Use context to find tables, query or query_many to collect evidence, then answer with the step IDs you cite.";
+pub const INSTRUCTIONS: &str = "Use one journey per question. Supply the user's question on the first tool call for it unless a journey is already open. A different question starts a new journey. Use context to find tables, query or query_many to collect evidence, then answer with the step IDs you cite.";
 
 const PARALLEL: usize = 4;
 const MAX_BATCH: usize = 8;
@@ -107,7 +107,7 @@ pub fn query(sql: String, params: Vec<Value>, max_rows: u32) -> Result<SourceQue
 #[allow(dead_code)]
 struct Begin {
     #[schemars(
-        description = "The user's question. Required on the first tool call for each question. A different question starts a new journey."
+        description = "The user's question. Required on the first tool call for each question unless a journey is already open. A different question starts a new journey."
     )]
     question: Option<String>,
 }
@@ -115,7 +115,7 @@ struct Begin {
 #[derive(Deserialize, JsonSchema)]
 struct Browse {
     #[schemars(
-        description = "The user's question. Required on the first tool call for each question. A different question starts a new journey."
+        description = "The user's question. Required on the first tool call for each question unless a journey is already open. A different question starts a new journey."
     )]
     question: Option<String>,
     #[schemars(
@@ -143,7 +143,7 @@ struct Read {
 #[serde(rename_all = "camelCase")]
 struct Query {
     #[schemars(
-        description = "The user's question. Required on the first tool call for each question. A different question starts a new journey."
+        description = "The user's question. Required on the first tool call for each question unless a journey is already open. A different question starts a new journey."
     )]
     question: Option<String>,
     #[schemars(description = "One read-only SQL statement.")]
@@ -158,7 +158,7 @@ struct Query {
 #[derive(Deserialize, JsonSchema)]
 struct Many {
     #[schemars(
-        description = "The user's question. Required on the first tool call for each question. A different question starts a new journey."
+        description = "The user's question. Required on the first tool call for each question unless a journey is already open. A different question starts a new journey."
     )]
     question: Option<String>,
     #[schemars(description = "One to eight reads. Results follow input order.")]
@@ -169,7 +169,7 @@ struct Many {
 #[serde(rename_all = "camelCase")]
 struct Answer {
     #[schemars(
-        description = "The user's question. Required on the first tool call for each question. A different question starts a new journey."
+        description = "The user's question. Required on the first tool call for each question unless a journey is already open. A different question starts a new journey."
     )]
     question: Option<String>,
     #[schemars(description = "The answer to the journey's question.")]
@@ -354,11 +354,13 @@ pub struct Tools<P> {
 }
 
 impl<P: ToolSource> Tools<P> {
-    pub fn new(place: P, agent: impl Into<String>) -> Self {
+    pub fn new(place: P, agent: impl Into<String>, existing: Option<Uuid>) -> Self {
         Self {
             place,
             agent: agent.into(),
-            journey: Arc::new(Mutex::new(None)),
+            journey: Arc::new(Mutex::new(
+                existing.map(|id| SessionJourney { id, question: None }),
+            )),
             slots: Arc::new(Semaphore::new(PARALLEL)),
         }
     }
@@ -515,7 +517,12 @@ impl<P: ToolSource> mallard_tools::Tools for Tools<P> {
         ToolOutput {
             content,
             is_error: output.is_error,
-            finish: name == ANSWER && !output.is_error,
+            answer: output
+                .structured
+                .as_ref()
+                .filter(|_| name == ANSWER && !output.is_error)
+                .and_then(|value| value["answer"].as_str())
+                .map(str::to_owned),
         }
     }
 }

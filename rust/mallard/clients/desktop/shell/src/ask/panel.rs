@@ -551,7 +551,7 @@ fn available(agent: &AgentChoice, cx: &App) -> AgentChoice {
             model: provider
                 .models()
                 .first()
-                .map_or_else(String::new, |(id, _)| (*id).to_owned()),
+                .map_or_else(String::new, |model| model.id.to_owned()),
         })
         .unwrap_or_else(|| agent.clone())
 }

@@ -3,7 +3,7 @@ name = "mallard-agent-tools"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "The context, query, query_many and answer tools that Bill uses to answer questions."
+description = "The context, query, query_many and answer tools that agents use on any source."
 
 [dependencies]
 anyhow = "1.0.105"

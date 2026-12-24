@@ -1,26 +1,21 @@
 #[path = "../../../sources/foundry/test-support/stack.rs"]
 mod stack;
 
-use std::{
-    rc::Rc,
-    time::{Duration, Instant},
-};
+#[path = "desktop/proxy.rs"]
+mod proxy;
 
-use anyhow::Result;
+use std::time::{Duration, Instant};
+
 use gpui_kit::{
     AppContext as _, Bounds, Entity, TestAppContext, WindowBounds, WindowHandle, base::Root, px,
     size, test::TestWindowExt as _,
-};
-use mallard_agent_loop::{
-    CancellationToken, Model, ModelRef, Secret,
-    model::{AssistantMessage, Block, Request, Response, StopReason},
 };
 use mallard_desktop_shell::{
     app::{
         self, CatalogState, MallardWindow, Page, keys,
         saved::{Saved, SavedTab, Store},
     },
-    composition::{Composition, ModelProvider},
+    composition::Composition,
     notebook::journal::Journal,
     sources::{
         accounts::{Account, Kind},
@@ -31,69 +26,6 @@ use mallard_source::Location;
 use serde_json::{Value, json};
 
 const SQL: &str = "SELECT n FROM `/Demo/numbers` LIMIT 4";
-
-struct Analyst;
-
-impl ModelProvider for Analyst {
-    fn kind(&self) -> Kind {
-        Kind::FoundryToken
-    }
-
-    fn models(&self) -> Vec<(&'static str, &'static str)> {
-        vec![("test", "Test")]
-    }
-
-    fn account(&self, address: Option<&str>) -> Result<Account> {
-        Ok(Account::FoundryToken {
-            stack: address.unwrap().to_owned(),
-        })
-    }
-
-    fn connect(&self, _: &Account, token: Secret, model: &str) -> Result<ModelRef> {
-        assert_eq!(token.expose(), stack::TOKEN);
-        assert_eq!(model, "test");
-        Ok(Box::new(Analyst))
-    }
-}
-
-impl Model for Analyst {
-    fn stream<'a>(
-        &'a self,
-        request: Request<'a>,
-        _: &'a mut (dyn FnMut(&str) + Send),
-        _: &'a CancellationToken,
-    ) -> Response<'a> {
-        Box::pin(async move {
-            let (name, input) = match request.messages.last().unwrap().content.as_slice() {
-                [Block::Text { .. }] => ("query", json!({"sql":SQL})),
-                [
-                    Block::ToolResult {
-                        content,
-                        is_error: false,
-                        ..
-                    },
-                ] => {
-                    let read: Value = serde_json::from_str(content).unwrap();
-                    assert_eq!(read["rows"], json!([[0], [1], [2], [3]]));
-                    (
-                        "answer",
-                        json!({"answer":"Four rows","stepIds":[read["stepId"]]}),
-                    )
-                }
-                _ => panic!("Bill didn't receive the Foundry rows"),
-            };
-            AssistantMessage {
-                content: vec![Block::ToolUse {
-                    id: name.into(),
-                    name: name.into(),
-                    input,
-                }],
-                stop_reason: StopReason::ToolUse,
-                ..Default::default()
-            }
-        })
-    }
-}
 
 fn open(
     composition: Composition,
@@ -254,17 +186,54 @@ fn run(
         }
         let (columns, rows) = tab.read(cx).table.read(cx).dump(cx);
         assert_eq!(columns, ["n"]);
-        assert!(!rows.is_empty());
-        if !live {
+        if live {
+            assert_eq!(rows, [["42"]]);
+        } else {
             assert_eq!(rows, [["0"], ["1"], ["2"], ["3"]]);
         }
         w.press(keys::ASK, cx);
     })
     .unwrap();
     cx.run_until_parked();
+    if !live {
+        cx.update_window(window.into(), |_, w, cx| {
+            w.render_frame(cx);
+            assert_eq!(w.find("bill-model").label(), Some("Gemini 4 Neon"));
+            w.click("bill-model", cx);
+        })
+        .unwrap();
+        cx.run_until_parked();
+        cx.update_window(window.into(), |_, w, cx| {
+            w.render_frame(cx);
+            let mut menu = w.within("popup-menu");
+            let openai = (0usize..)
+                .map_while(|i| menu.try_find(i))
+                .position(|row| row.label() == Some("OpenAI"))
+                .unwrap();
+            menu.hover(openai, cx);
+        })
+        .unwrap();
+        cx.executor().advance_clock(Duration::from_millis(500));
+        cx.run_until_parked();
+        for key in ["left", "enter"] {
+            cx.update_window(window.into(), |_, w, cx| {
+                w.render_frame(cx);
+                w.press(key, cx);
+            })
+            .unwrap();
+            cx.run_until_parked();
+        }
+        cx.update_window(window.into(), |_, w, cx| {
+            w.render_frame(cx);
+            let selected = w.find("bill-model");
+            assert_ne!(selected.label().unwrap(), "Gemini 4 Neon");
+            assert!(!selected.bounds().intersects(&w.find("send-ask").bounds()));
+        })
+        .unwrap();
+    }
     cx.update_window(window.into(), |_, w, cx| {
         w.input(
-            &format!("Run this query once and record the result with the step you used. {sql}"),
+            &format!("Run this exact query once. Report the numeric result and record it with the step you used. {sql}"),
             cx,
         );
         w.press("enter", cx);
@@ -277,6 +246,9 @@ fn run(
         };
         let detail = notebook.detail(answer.id).unwrap();
         assert_eq!(notebook.source(answer.id).unwrap().kind(), "foundry");
+        if live {
+            assert!(answer.answer.as_ref().unwrap().contains("42"));
+        }
         assert!(!answer.step_ids.is_empty());
         assert!(answer.step_ids.iter().all(|id| {
             detail
@@ -306,6 +278,8 @@ fn a_fresh_window_browses_foundry_renders_arrow_and_reopens_bills_answer(cx: &mu
                 200,
                 r#"{"data":[{"rid":"shop","apiName":"retail","displayName":"Retail"}]}"#,
             )
+        } else if request.starts_with("POST /api/v2/llm/proxy/") {
+            proxy::respond(request)
         } else if request.starts_with("POST /api/v2/sqlQueries/execute") && request.contains(SQL) {
             stack::json(200, r#"{"type":"succeeded","queryId":"numbers"}"#)
         } else if request.starts_with("GET /api/v2/sqlQueries/numbers/getResults") {
@@ -314,15 +288,20 @@ fn a_fresh_window_browses_foundry_renders_arrow_and_reopens_bills_answer(cx: &mu
             stack::json(404, r#"{"errorName":"NotFound"}"#)
         }
     });
-    let mut app = mallard_foundry::composition();
+    let app = mallard_foundry::composition();
     assert_eq!(app.models.first().unwrap().kind(), Kind::FoundryToken);
-    app.models = vec![Rc::new(Analyst)];
     run(app, &url, stack::TOKEN, SQL, false, cx);
+    assert!(
+        seen.lock()
+            .unwrap()
+            .iter()
+            .any(|r| r.starts_with("POST /api/v2/llm/proxy/openai/"))
+    );
     assert_eq!(
         seen.lock()
             .unwrap()
             .iter()
-            .filter(|r| r.contains(SQL))
+            .filter(|r| r.starts_with("POST /api/v2/sqlQueries/execute") && r.contains(SQL))
             .count(),
         2
     );
@@ -393,7 +372,6 @@ fn a_tab_for_an_unavailable_source_cannot_run_on_the_current_stack(cx: &mut Test
 #[ignore = "queries a live Foundry stack and calls its model proxy"]
 fn query_and_ask_bill_through_foundry(cx: &mut TestAppContext) {
     let url = std::env::var("FOUNDRY_URL").unwrap();
-    let dataset = std::env::var("FOUNDRY_DATASET").unwrap();
     let token = std::env::var("FOUNDRY_TOKEN").unwrap_or_else(|_| {
         Account::FoundryToken { stack: url.clone() }
             .secret()
@@ -402,9 +380,12 @@ fn query_and_ask_bill_through_foundry(cx: &mut TestAppContext) {
             .expose()
             .to_owned()
     });
-    let sql = format!(
-        "SELECT 42 AS n FROM `{}` LIMIT 1",
-        dataset.replace('`', "``")
+    run(
+        mallard_foundry::composition(),
+        &url,
+        &token,
+        "SELECT 42 AS n LIMIT 1",
+        true,
+        cx,
     );
-    run(mallard_foundry::composition(), &url, &token, &sql, true, cx);
 }

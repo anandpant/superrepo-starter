@@ -177,10 +177,19 @@ pub trait Connector: 'static {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct ModelChoice {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub maker: &'static str,
+    pub lab: Option<Lab>,
+    pub experimental: bool,
+}
+
 pub trait ModelProvider: 'static {
     fn kind(&self) -> Kind;
 
-    fn models(&self) -> Vec<(&'static str, &'static str)>;
+    fn models(&self) -> Vec<ModelChoice>;
 
     fn account(&self, address: Option<&str>) -> Result<Account>;
 

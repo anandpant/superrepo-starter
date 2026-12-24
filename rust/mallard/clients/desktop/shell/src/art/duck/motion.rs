@@ -4,6 +4,8 @@ use std::time::Duration;
 pub(crate) enum Part {
     Glass,
     Goggles,
+    Wrench,
+    Hat,
     Jaw,
     Bubble,
 }
@@ -30,6 +32,8 @@ impl Part {
         match self {
             Part::Glass => (96., 98.),
             Part::Goggles => (86., 48.),
+            Part::Wrench => (74., 104.),
+            Part::Hat => (86., 36.),
             Part::Jaw => (110., 57.),
             Part::Bubble => (112., 38.),
         }
@@ -44,6 +48,7 @@ impl Part {
             Part::Goggles => 450,
             Part::Bubble => 350,
             Part::Glass => 900,
+            Part::Wrench | Part::Hat => 800,
             Part::Jaw => 1000,
         })
     }
@@ -67,6 +72,7 @@ impl Part {
                 after: (1., 17.),
                 ..REST
             },
+            Part::Wrench => Pose { turn: -14., ..REST },
             _ => REST,
         }
     }
@@ -97,7 +103,17 @@ impl Part {
         };
         match self {
             Part::Glass => turn(&[(0., 0.), (0.4, -8.), (1., 0.)]),
+            Part::Wrench => turn(&[(0., 0.), (0.25, -26.), (0.5, 6.), (0.75, -14.), (1., 0.)]),
             Part::Jaw => turn(&[(0., 0.), (0.25, 16.), (0.5, 0.), (0.75, 16.), (1., 0.)]),
+            Part::Hat => {
+                let keys = [(0., 0.), (0.25, 1.), (0.5, 0.), (1., 0.)];
+                let k = keyed(&keys, t);
+                Pose {
+                    turn: -6. * k,
+                    after: (0., -4. * k),
+                    ..REST
+                }
+            }
             Part::Goggles | Part::Bubble => self.rest(),
         }
     }

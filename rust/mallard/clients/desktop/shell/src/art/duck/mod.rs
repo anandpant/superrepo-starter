@@ -10,6 +10,7 @@ use crate::art::icon::raster_sized;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Duck {
     Explore,
+    Transforms,
     Bill,
 }
 
@@ -48,6 +49,12 @@ passes!(
     "explore/goggles-1-prop",
     "explore/goggles-2-ink",
     "explore/goggles-3-white",
+    "transforms/wrench-0-prop",
+    "transforms/wrench-1-ink",
+    "transforms/wrench-2-prop",
+    "transforms/wrench-3-ink",
+    "transforms/hat-0-prop",
+    "transforms/hat-1-ink",
     "bill/jaw-0-bill",
     "bill/jaw-1-ink",
     "bill/bubble-0-paper",
@@ -111,11 +118,17 @@ impl Duck {
                 still!("explore/wing"),
                 Layer::Moving(Part::Goggles, 6..10),
             ],
+            Duck::Transforms => vec![
+                still!("transforms/body"),
+                Layer::Moving(Part::Wrench, 10..14),
+                still!("transforms/wing"),
+                Layer::Moving(Part::Hat, 14..16),
+            ],
             Duck::Bill => vec![
                 still!("bill/body"),
-                Layer::Moving(Part::Jaw, 10..12),
+                Layer::Moving(Part::Jaw, 16..18),
                 still!("bill/face"),
-                Layer::Moving(Part::Bubble, 12..14),
+                Layer::Moving(Part::Bubble, 18..20),
             ],
         }
     }

@@ -1,4 +1,5 @@
-use super::ModelError;
+use mallard_agent_loop::ModelError;
+use mallard_model_http::{Decoder, response_error};
 use serde_json::{Map, Value};
 
 use mallard_agent_loop::model::{AssistantMessage, Block, StopReason, Usage};
@@ -19,50 +20,6 @@ fn update_usage(counts: &mut Usage, usage: &Value) {
         if let Some(value) = usage[name].as_u64() {
             *field = value;
         }
-    }
-}
-
-#[derive(Default)]
-pub struct Frames {
-    buf: Vec<u8>,
-    event: String,
-    data: String,
-}
-
-impl Frames {
-    pub fn push(&mut self, bytes: &[u8], mut on: impl FnMut(&str, &str)) {
-        self.buf.extend_from_slice(bytes);
-        let mut start = 0;
-        while let Some(end) = self.buf[start..].iter().position(|&b| b == b'\n') {
-            let raw = &self.buf[start..start + end];
-            start += end + 1;
-            let line = String::from_utf8_lossy(raw);
-            let line = line.strip_suffix('\r').unwrap_or(&line);
-            if line.is_empty() {
-                if !self.data.is_empty() || !self.event.is_empty() {
-                    on(&self.event, &self.data);
-                }
-                self.event.clear();
-                self.data.clear();
-                continue;
-            }
-            if line.starts_with(':') {
-                continue;
-            }
-            let (field, value) = line.split_once(':').unwrap_or((line, ""));
-            let value = value.strip_prefix(' ').unwrap_or(value);
-            match field {
-                "event" => value.clone_into(&mut self.event),
-                "data" => {
-                    if !self.data.is_empty() {
-                        self.data.push('\n');
-                    }
-                    self.data.push_str(value);
-                }
-                _ => {}
-            }
-        }
-        self.buf.drain(..start);
     }
 }
 
@@ -89,8 +46,8 @@ pub struct Accumulator {
     stopped: bool,
 }
 
-impl Accumulator {
-    pub fn event(&mut self, name: &str, data: &str) -> Result<Option<String>, ModelError> {
+impl Decoder for Accumulator {
+    fn event(&mut self, name: &str, data: &str) -> Result<Option<String>, ModelError> {
         if name == "ping" {
             return Ok(None);
         }
@@ -197,19 +154,19 @@ impl Accumulator {
                 update_usage(&mut self.message.usage, &event["usage"]);
             }
             "message_stop" => self.stopped = true,
-            "error" => return Err(super::response_error(None, &event)),
+            "error" => return Err(response_error(None, &event)),
             _ => {}
         }
         Ok(None)
     }
 
-    pub fn stopped(&self) -> bool {
+    fn stopped(&self) -> bool {
         self.stopped
     }
 
-    pub fn finish(mut self) -> AssistantMessage {
+    fn finish(mut self) -> Result<AssistantMessage, ModelError> {
         if !self.stopped {
-            return self.fail(ModelError::new(
+            return Err(ModelError::new(
                 "The model response ended early. Try again.",
             ));
         }
@@ -221,28 +178,14 @@ impl Accumulator {
                 _ => None,
             })
             .collect();
-        self.message
-    }
-
-    pub fn fail(self, error: ModelError) -> AssistantMessage {
-        AssistantMessage {
-            stop_reason: StopReason::Error,
-            error: Some(error),
-            ..self.message
-        }
-    }
-
-    pub fn abort(self) -> AssistantMessage {
-        AssistantMessage {
-            stop_reason: StopReason::Aborted,
-            ..self.message
-        }
+        Ok(self.message)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mallard_model_http::Frames;
 
     #[test]
     fn a_streamed_tool_call_is_assembled_from_split_chunks() {
@@ -288,7 +231,7 @@ mod tests {
             });
         }
         assert!(acc.stopped());
-        let message = acc.finish();
+        let message = acc.finish().unwrap();
         assert_eq!(shown, "Checking “calls”");
         assert_eq!(message.stop_reason, StopReason::ToolUse);
         assert!(message.invalid_input.is_empty());

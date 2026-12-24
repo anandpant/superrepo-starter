@@ -44,6 +44,6 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["NSAppl
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSData", "NSString"] }
 
 [dev-dependencies]
-mallard-model-anthropic.workspace = true
+mallard-model-http.workspace = true
 gpui-kit = { version = "0.12.0", features = ["tree-sitter-sql", "test-support"] }
 tempfile = "3.27.0"

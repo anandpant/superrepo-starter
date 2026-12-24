@@ -3,7 +3,7 @@ name = "mallard-desktop-foundry"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "Palantir Foundry in the desktop: connecting a stack with a token, and Claude through Foundry for Bill, sharing one keychain entry."
+description = "Palantir Foundry in the desktop: connecting a stack with a token, and models for Bill, sharing one keychain entry."
 
 [dependencies]
 anyhow = "1.0.105"

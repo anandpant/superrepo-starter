@@ -5,7 +5,7 @@ use gpui_kit::assets::IconName;
 use mallard_agent_loop::{ModelRef, Secret};
 use mallard_desktop_shell::{
     art::lab::Lab,
-    composition::{AddAction, AddForm, Connector, ModelProvider},
+    composition::{AddAction, AddForm, Connector, ModelChoice, ModelProvider},
     sources::accounts::{Account, Kind},
 };
 use mallard_source::SourceRef;
@@ -76,8 +76,33 @@ impl ModelProvider for FoundryModels {
         Kind::FoundryToken
     }
 
-    fn models(&self) -> Vec<(&'static str, &'static str)> {
+    fn models(&self) -> Vec<ModelChoice> {
+        use mallard_model_foundry::{Lifecycle, Provider};
         mallard_model_foundry::models()
+            .into_iter()
+            .map(|model| {
+                let (maker, lab) = match model.provider {
+                    Provider::Anthropic => ("Anthropic", Some(Lab::Claude)),
+                    Provider::Openai => ("OpenAI", Some(Lab::OpenAi)),
+                    Provider::Google | Provider::Gemma => ("Google", None),
+                    Provider::Xai => ("xAI", None),
+                    Provider::Amazon => ("Amazon", Some(Lab::Aws)),
+                    Provider::Deepseek => ("DeepSeek", None),
+                    Provider::Nvidia => ("NVIDIA", None),
+                    Provider::Qwen => ("Qwen", None),
+                    Provider::Moonshot => ("Moonshot", None),
+                    Provider::Zai => ("Z.ai", None),
+                    Provider::Inkling => ("Inkling", None),
+                };
+                ModelChoice {
+                    id: model.id,
+                    name: model.display_name,
+                    maker,
+                    lab,
+                    experimental: model.lifecycle == Lifecycle::Experimental,
+                }
+            })
+            .collect()
     }
 
     fn account(&self, address: Option<&str>) -> Result<Account> {

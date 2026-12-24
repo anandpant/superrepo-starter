@@ -1,16 +1,18 @@
 # Lab logos
 
-The desktop shell bundles these product logos for the agent and model pickers. The files were copied from the [Sketchi icon catalog](https://icons.sketchi.app) with their `style` and `<title>` removed.
+The agent and model pickers and the Transforms page show product logos bundled with the app. The files were copied from the [Sketchi icon catalog](https://icons.sketchi.app) with their `style` and `<title>` removed.
 
-| File              | Shown for                     | Source                                              | Licence |
-| ----------------- | ----------------------------- | --------------------------------------------------- | ------- |
-| `claude.svg`      | Claude Code and Bill's models | [Lobe Icons](https://github.com/lobehub/lobe-icons) | MIT     |
-| `anthropic.svg`   | Bill (Anthropic API)          | Lobe Icons                                          | MIT     |
-| `openai.svg`      | Codex                         | Lobe Icons                                          | MIT     |
-| `antigravity.svg` | Antigravity                   | Lobe Icons                                          | MIT     |
-| `palantir.svg`    | Bill (Foundry)                | [Simple Icons](https://simpleicons.org)             | CC0     |
+| File              | Shown for                         | Source                                                                                                         | Licence                                                          |
+| ----------------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `claude.svg`      | Claude Code and Bill's models     | [Lobe Icons](https://github.com/lobehub/lobe-icons)                                                            | MIT                                                              |
+| `anthropic.svg`   | Bill (Anthropic API)              | Lobe Icons                                                                                                     | MIT                                                              |
+| `openai.svg`      | Codex                             | Lobe Icons                                                                                                     | MIT                                                              |
+| `antigravity.svg` | Antigravity                       | Lobe Icons                                                                                                     | MIT                                                              |
+| `palantir.svg`    | Bill (Foundry)                    | [Simple Icons](https://simpleicons.org)                                                                        | CC0                                                              |
+| `cloudflare.svg`  | Cloudflare R2 and R2 Data Catalog | [Lobe Icons](https://github.com/lobehub/lobe-icons/blob/master/packages/static-svg/icons/cloudflare-color.svg) | [MIT](https://github.com/lobehub/lobe-icons/blob/master/LICENSE) |
+| `aws.svg`         | AWS Glue                          | [Lobe Icons](https://github.com/lobehub/lobe-icons/blob/master/packages/static-svg/icons/aws-color.svg)        | [MIT](https://github.com/lobehub/lobe-icons/blob/master/LICENSE) |
 
-Claude and Antigravity keep their brand colours. The others are drawn in the theme's text colour. The logos are trademarks of their owners, used only to name their products; no endorsement is implied.
+Claude, Antigravity and Cloudflare keep their brand colours. The others are drawn in the theme's text colour. The logos are trademarks of their owners, used only to name their products; no endorsement is implied.
 
 Lobe Icons is Copyright (c) 2023 LobeHub, under the MIT licence:
 

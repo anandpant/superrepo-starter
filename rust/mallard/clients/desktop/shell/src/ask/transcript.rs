@@ -32,7 +32,6 @@ use crate::{
     art::{
         dabble::Dabble,
         duck::{Duck, DuckArt},
-        lab::Lab,
     },
     composition::composition,
     notebook::journeys,
@@ -201,43 +200,14 @@ impl AskPanel {
                 )
             });
         let model_picker = bill.map(|(kind, current)| {
-            let model = SharedString::from(models::name(kind, &current, cx));
-            let choices = models::for_account(kind, cx);
-            let replace = Command::ReplaceKey(kind);
-            let key_label = if self.has_key(kind) {
-                replace.control_label().to_owned()
-            } else {
-                format!("Add {}…", kind.label())
-            };
-            Button::new("bill-model")
-                .secondary_button()
-                .accessibility_label(model.clone())
-                .child(Lab::Claude)
-                .child(model)
-                .dropdown_caret(true)
-                .disabled(ask.busy)
-                .tooltip("Choose Bill’s model")
-                .dropdown_menu(move |menu, _, _| {
-                    choices
-                        .iter()
-                        .copied()
-                        .fold(menu, |menu, (id, name)| {
-                            menu.item(
-                                PopupMenuItem::element(move |_, _| {
-                                    h_flex().gap_2().child(Lab::Claude).child(name)
-                                })
-                                .accessibility_label(name)
-                                .checked(id == current)
-                                .action(Box::new(
-                                    Command::ChooseAgent(AgentChoice::Bill {
-                                        account: kind,
-                                        model: id.to_owned(),
-                                    }),
-                                )),
-                            )
-                        })
-                        .menu(key_label.clone(), Box::new(replace.clone()))
-                })
+            models::picker(
+                kind,
+                current,
+                self.has_key(kind),
+                ask.busy,
+                ask.input.focus_handle(cx),
+                cx,
+            )
         });
         let key_form = ask.key.as_ref().map(|form| Self::render_key_form(form, cx));
         let empty = ask.messages.is_empty();
@@ -354,9 +324,17 @@ impl AskPanel {
             .child(
                 h_flex()
                     .gap_2()
-                    .child(picker)
-                    .children(model_picker)
-                    .child(div().flex_1())
+                    .child(
+                        h_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .gap_2()
+                            .flex_wrap()
+                            .when(!external.is_empty() || composition.models.len() > 1, |el| {
+                                el.child(picker)
+                            })
+                            .children(model_picker),
+                    )
                     .when(ask.busy, |el| {
                         el.child(
                             Command::CancelAsk

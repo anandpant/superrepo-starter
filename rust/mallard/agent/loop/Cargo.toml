@@ -3,7 +3,7 @@ name = "mallard-agent-loop"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "A small agent loop over a Messages API model, with tools supplied by the caller."
+description = "A small agent loop over a streaming model, with tools supplied by the caller."
 
 [dependencies]
 mallard-tools.workspace = true

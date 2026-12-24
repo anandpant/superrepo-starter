@@ -16,6 +16,8 @@ cargo run --release --locked -p mallard-foundry
 
 The desktop client talks to a real Foundry stack. The web app’s local seed data stays separate. Mallard Foundry shares a local profile with other Mallard builds. Close one before opening another.
 
+Bill defaults to Gemini 4 Neon with extra-high reasoning (`XHIGH`). Choose a provider and model in the Ask panel to switch. Switching starts a new conversation. Model access depends on your Foundry account.
+
 ## Install or package
 
 ```sh
@@ -35,7 +37,7 @@ cargo test --workspace --locked
 
 These checks use synthetic data. With the starter’s Node dependencies installed, `pnpm nx run mallard:check` runs the same commands. The app has no Nx build or test target, so it stays out of the web and ontology workflows.
 
-One optional test runs a live query and calls the model proxy. It consumes model quota. Set `FOUNDRY_URL`, `FOUNDRY_TOKEN` and `FOUNDRY_DATASET` in your environment, then run the following command.
+To check the live desktop, set `FOUNDRY_URL` and `FOUNDRY_TOKEN` in your environment. The test runs `SELECT 42 AS n LIMIT 1` through Foundry SQL and asks Bill to cite the result. It uses Foundry compute and model quota without reading a dataset.
 
 ```sh
 cargo test --locked -p mallard-foundry --test desktop -- --ignored --exact query_and_ask_bill_through_foundry
@@ -43,6 +45,6 @@ cargo test --locked -p mallard-foundry --test desktop -- --ignored --exact query
 
 ## Code layout
 
-[The app](apps/mallard-foundry/src/lib.rs) selects the Foundry connector and model provider. [Desktop](clients/desktop/) contains the shared window, editor, Arrow grid, notebook and Foundry connection form. [Sources](sources/foundry/) handles catalog and SQL requests. [Bill](agent/bill/) uses the [agent loop and tools](agent/) and the [Foundry model proxy](models/foundry/). The [Messages client](models/anthropic/) implements the streaming protocol used by that proxy.
+[The app](apps/mallard-foundry/src/lib.rs) selects the Foundry connector and model provider. [Desktop](clients/desktop/) contains the shared window, editor, Arrow grid, notebook and Foundry connection form. [Sources](sources/foundry/) handles catalog and SQL requests. [Bill](agent/bill/) uses the [agent loop and tools](agent/) and the [Foundry model proxy](models/foundry/). The proxy selects the streaming protocol for each model. Claude uses the [Messages client](models/anthropic/).
 
 This directory adapts Mallard for Foundry and is distributed under the [Apache License 2.0](LICENSE). See the [icon credits](clients/desktop/shell/icon/labs/README.md) for third-party artwork.

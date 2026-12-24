@@ -1,4 +1,9 @@
-"""Draw the Explore and Bill ducks and Bill’s avatar. A still layer is an
+"""Draw the Home ducks: Explore with goggles and a spyglass, Transforms with a hard hat and a
+wrench, Bill with glasses, a notepad and a big bill, and Bill's head for his avatar.
+
+python3 build.py
+
+Each duck is drawn in a 160 x 140 box as layers in paint order. A still layer is one coloured
 SVG that the app rasterizes. A moving layer is split into one-colour passes the app tints and
 transforms together, because GPUI can rotate, scale and fade only single-colour SVGs. Pass
 files are named <layer>-<n>-<role>.svg; the app maps each role to its light or dark colour.
@@ -78,6 +83,24 @@ DUCKS = {
             path("M83 17l-2 4M102 19l-2 4", None, "white", 2.5, 'stroke-opacity=".8"'),
         ]),
     ],
+    "transforms": [
+        ("body", [
+            path("M128 128V104a8 8 0 0 1 8-8h14v14h-8v18z", "prop2", "ink", 3.5),
+            shape('rect x="124" y="122" width="22" height="8" rx="2"', "prop2", "ink", 3.5),
+            shape('rect x="146" y="92" width="8" height="22" rx="2"', "prop2", "ink", 3.5),
+        ] + base(False) + [BILL] + eye(94, 46)),
+        ("wrench", [
+            path("M72 104L43 56l7-4 29 48z", "prop", "ink", 3.5),
+            path("M44 58c-9 -2 -14 -12 -10 -20l9 6 6-4-1-10c9-2 17 6 16 15z", "prop", "ink", 3.5),
+        ]),
+        ("wing", [path("M60 96C68 90 79 92 84 100C78 106 68 107 61 104Z", "wing", "ink", 3)]),
+        ("hat", [
+            path("M61 35C61 19 73 10 87 10C102 10 112 20 112 35Z", "prop"),
+            path("M61 35C61 19 73 10 87 10C102 10 112 20 112 35Z", None, "ink", 3.5),
+            path("M57 36H119", None, "ink", 7),
+            path("M87 11V35M75 14l3 21", None, "ink", 3),
+        ]),
+    ],
     "bill": [
         ("body", base()),
         ("jaw", [JAW]),
@@ -96,7 +119,7 @@ DUCKS = {
     ],
 }
 
-MOVING = {"glass", "goggles", "jaw", "bubble"}
+MOVING = {"glass", "goggles", "wrench", "hat", "jaw", "bubble"}
 BOX = 'viewBox="0 0 160 140" width="160" height="140"'
 HEAD_BOX = 'viewBox="58 18 100 62" width="100" height="62"'
 HINGE = (110, 57)
