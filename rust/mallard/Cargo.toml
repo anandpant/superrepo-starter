@@ -6,8 +6,10 @@ members = [
     "apps/mallard-foundry",
     "clients/desktop/foundry",
     "clients/desktop/shell",
+    "contracts/foundry",
     "contracts/journey",
     "contracts/source",
+    "contracts/sse",
     "contracts/tools",
     "models/anthropic",
     "models/foundry",
@@ -22,12 +24,14 @@ mallard-agent-tools = { path = "agent/tools" }
 mallard-bill = { path = "agent/bill" }
 mallard-desktop-foundry = { path = "clients/desktop/foundry" }
 mallard-desktop-shell = { path = "clients/desktop/shell" }
+mallard-foundry-auth = { path = "contracts/foundry" }
 mallard-journey = { path = "contracts/journey" }
 mallard-model-anthropic = { path = "models/anthropic" }
 mallard-model-foundry = { path = "models/foundry" }
 mallard-model-http = { path = "models/http" }
 mallard-source = { path = "contracts/source" }
 mallard-source-foundry = { path = "sources/foundry" }
+mallard-sse = { path = "contracts/sse" }
 mallard-tools = { path = "contracts/tools" }
 
 [profile.dev.package.gpui-pre]

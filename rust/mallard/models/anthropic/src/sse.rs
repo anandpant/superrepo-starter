@@ -185,7 +185,7 @@ impl Decoder for Accumulator {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mallard_model_http::Frames;
+    use mallard_sse::Frames;
 
     #[test]
     fn a_streamed_tool_call_is_assembled_from_split_chunks() {
@@ -224,11 +224,13 @@ mod tests {
         let mut acc = Accumulator::default();
         let mut shown = String::new();
         for chunk in stream.chunks(7) {
-            frames.push(chunk, |event, data| {
-                if let Some(text) = acc.event(event, data).unwrap() {
-                    shown.push_str(&text);
-                }
-            });
+            frames
+                .push(chunk, |event, data| {
+                    if let Some(text) = acc.event(event, data).unwrap() {
+                        shown.push_str(&text);
+                    }
+                })
+                .unwrap();
         }
         assert!(acc.stopped());
         let message = acc.finish().unwrap();

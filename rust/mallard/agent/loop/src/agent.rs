@@ -1,3 +1,5 @@
+use std::mem::DropGuard;
+
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
@@ -12,6 +14,9 @@ pub enum Event {
         id: String,
         title: String,
         input: Value,
+    },
+    AnswerRecorded {
+        id: String,
     },
     ToolFinished {
         id: String,
@@ -33,17 +38,15 @@ pub struct Agent<T> {
     model: ModelRef,
     tools: T,
     specs: Vec<ToolSpec>,
-    system: String,
     messages: Vec<Message>,
 }
 
 impl<T: Tools> Agent<T> {
-    pub fn new(model: ModelRef, system: impl Into<String>, tools: T) -> Self {
+    pub fn new(model: ModelRef, tools: T) -> Self {
         Self {
             model,
             specs: tools.specs(),
             tools,
-            system: system.into(),
             messages: vec![],
         }
     }
@@ -71,6 +74,35 @@ impl<T: Tools> Agent<T> {
 
     pub async fn run(
         &mut self,
+        system: &str,
+        prompt: &str,
+        on: &mut (dyn FnMut(Event) + Send),
+        cancel: &CancellationToken,
+    ) -> Outcome {
+        if cancel.is_cancelled() {
+            return Outcome::Aborted;
+        }
+        let count = self.messages.len();
+        let tail = self
+            .messages
+            .last()
+            .map_or(0, |message| message.content.len());
+        let mut turn = DropGuard::new(self, |agent| {
+            agent.messages.truncate(count);
+            if let Some(last) = agent.messages.last_mut() {
+                last.content.truncate(tail);
+            }
+        });
+        let outcome = turn.respond(system, prompt, on, cancel).await;
+        if matches!(outcome, Outcome::Finished | Outcome::Replied) {
+            DropGuard::dismiss(turn);
+        }
+        outcome
+    }
+
+    async fn respond(
+        &mut self,
+        system: &str,
         prompt: &str,
         on: &mut (dyn FnMut(Event) + Send),
         cancel: &CancellationToken,
@@ -79,17 +111,17 @@ impl<T: Tools> Agent<T> {
             text: prompt.to_owned(),
         }]);
         for _ in 0..MAX_TURNS {
-            let mut wrote_text = false;
+            let mut streamed = String::new();
             let reply = self
                 .model
                 .stream(
                     Request {
-                        system: &self.system,
+                        system,
                         messages: &self.messages,
                         tools: &self.specs,
                     },
                     &mut |text| {
-                        wrote_text |= !text.trim().is_empty();
+                        streamed.push_str(text);
                         on(Event::Text(text.to_owned()));
                     },
                     cancel,
@@ -146,24 +178,18 @@ impl<T: Tools> Agent<T> {
                 outputs = run => Some(outputs),
             };
             let Some(outputs) = outputs else {
-                self.push_user(
-                    calls
-                        .iter()
-                        .map(|(id, ..)| Block::ToolResult {
-                            tool_use_id: id.clone(),
-                            content: "Cancelled by the user.".into(),
-                            is_error: true,
-                        })
-                        .collect(),
-                );
                 return Outcome::Aborted;
             };
             let mut answer = None;
             let mut results = Vec::with_capacity(calls.len());
             for ((id, ..), output) in calls.into_iter().zip(outputs) {
-                on(Event::ToolFinished {
-                    id: id.clone(),
-                    ok: !output.is_error,
+                on(if output.answer.is_some() && !output.is_error {
+                    Event::AnswerRecorded { id: id.clone() }
+                } else {
+                    Event::ToolFinished {
+                        id: id.clone(),
+                        ok: !output.is_error,
+                    }
                 });
                 answer = answer.or(output.answer);
                 results.push(Block::ToolResult {
@@ -174,8 +200,14 @@ impl<T: Tools> Agent<T> {
             }
             self.push_user(results);
             if let Some(answer) = answer {
-                if !wrote_text {
+                let shown = streamed.trim();
+                if shown.is_empty() {
                     on(Event::Text(answer));
+                } else if !shown
+                    .strip_suffix(answer.trim())
+                    .is_some_and(|before| before.is_empty() || before.ends_with('\n'))
+                {
+                    on(Event::Text(format!("\n\n{answer}")));
                 }
                 return Outcome::Finished;
             }

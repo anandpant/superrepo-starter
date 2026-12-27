@@ -15,7 +15,7 @@ use crate::{
     notebook::{ShownStep, journeys, query_graph::TableKey},
 };
 
-const PAD: Pixels = px(24.);
+const PAD: Pixels = px(16.);
 const TABLE_H: f32 = 40.;
 const STEP_H: f32 = 56.;
 const ANSWER_H: f32 = 48.;
@@ -37,17 +37,26 @@ impl Layout {
         let height = column(tables, TABLE_H)
             .max(column(steps, STEP_H))
             .max(ANSWER_H);
-        let table_w = width * 0.27;
-        let step_w = width * 0.34;
-        let answer_w = width * 0.2;
-        let gap = (width - table_w - step_w - answer_w) / 2.;
+        let gap = (width * 0.06).min(64.);
+        let answer_w = if tables == 0 {
+            128.
+        } else {
+            (width * 0.25).clamp(82., 128.)
+        };
+        let answer_x = width - answer_w;
+        let (table_w, step_x) = if tables == 0 {
+            (0., 0.)
+        } else {
+            let table_w = (answer_x - gap * 2.) * 0.5;
+            (table_w, table_w + gap)
+        };
         Self {
             width,
             height,
             table_w,
-            step_x: table_w + gap,
-            step_w,
-            answer_x: width - answer_w,
+            step_x,
+            step_w: answer_x - gap - step_x,
+            answer_x,
             answer_w,
         }
     }
@@ -81,25 +90,18 @@ fn step_line(step: &ShownStep) -> String {
 }
 
 impl BillPage {
-    pub(super) fn render_graph(&self, column: Pixels, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn render_graph(
+        &self,
+        journey: &Journey,
+        column: Pixels,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let theme = tokens(cx);
         let notebook = self.notebook.read(cx);
-        let journey = notebook.selected().and_then(|id| notebook.journey(id));
-        let Some(journey) = journey else {
-            return v_flex()
-                .flex_1()
-                .items_center()
-                .justify_center()
-                .px_8()
-                .text_sm()
-                .text_center()
-                .text_color(theme.text_muted())
-                .child("Each answer’s tables and steps appear here, with the rows each step read.")
-                .into_any_element();
-        };
         let loaded = notebook.shown_steps();
         let steps = loaded.unwrap_or_default();
-        let active = self.ask.read(cx).working_on(journey.id);
+        let ask = self.ask.read(cx);
+        let active = ask.working_on(journey.id);
         let empty = match (loaded, journey.answer.is_some(), active) {
             (None, _, _) => "Loading steps…",
             (_, true, _) => "No queries recorded.",
@@ -107,37 +109,47 @@ impl BillPage {
             _ => "No answer or queries recorded.",
         };
         let shown = shown_step(steps, self.step).map(|s| s.started.id);
-        let in_chat = self.ask.read(cx).has_journey(journey.id);
+        let show_question = ask.has_messages() && !ask.showing(journey.id);
+        let diagram = match steps {
+            [] => false,
+            [step] => journey.answer.is_none() || step.reads.tables().next().is_some(),
+            _ => true,
+        };
+        let overview = v_flex()
+            .id(journey.id)
+            .flex_none()
+            .max_h(relative(0.55))
+            .overflow_y_scroll()
+            .when(show_question, |el| {
+                el.child(
+                    v_flex()
+                        .flex_none()
+                        .gap_1p5()
+                        .px(PAD)
+                        .pt_5()
+                        .when(!diagram, |el| el.pb_5())
+                        .child(
+                            div()
+                                .text_size(px(15.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(theme.text())
+                                .child(journey.question.clone()),
+                        )
+                        .when_some(journey.answer.clone(), |el, text| {
+                            el.child(
+                                div()
+                                    .text_sm()
+                                    .child(answer::answer("bill-past-answer-text", text)),
+                            )
+                        }),
+                )
+            })
+            .when(diagram, |el| {
+                el.child(self.flow(journey, steps, shown, column, cx))
+            });
         v_flex()
             .size_full()
-            .child(
-                v_flex()
-                    .flex_none()
-                    .gap_1p5()
-                    .px(PAD)
-                    .pt_5()
-                    .when(steps.is_empty(), |el| el.pb_5())
-                    .child(
-                        div()
-                            .text_size(px(15.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(theme.text())
-                            .child(journey.question.clone()),
-                    )
-                    .when_some(journey.answer.clone().filter(|_| !in_chat), |el, text| {
-                        el.child(
-                            div()
-                                .id("bill-past-answer")
-                                .max_h(px(160.))
-                                .overflow_y_scroll()
-                                .text_sm()
-                                .child(answer::answer("bill-past-answer-text", text)),
-                        )
-                    }),
-            )
-            .when(!steps.is_empty(), |el| {
-                el.child(self.flow(journey, steps, shown, column, cx))
-            })
+            .when(show_question || diagram, |el| el.child(overview))
             .child(self.render_step(steps, shown, empty, cx))
             .into_any_element()
     }
@@ -157,7 +169,7 @@ impl BillPage {
                 tables.push((key, title, label));
             }
         }
-        let width = f32::from(column - PAD * 2.).max(240.);
+        let width = f32::from(column - PAD * 2.);
         let layout = Layout::new(width, tables.len(), steps.len().max(1));
         let hot = steps.iter().find(|s| Some(s.started.id) == shown);
         let mut edges: Vec<(Point<f32>, Point<f32>, bool, bool)> = vec![];
@@ -217,8 +229,8 @@ impl BillPage {
                 .h(px(h))
                 .flex()
                 .items_center()
-                .gap_2()
-                .px_3()
+                .gap_1p5()
+                .px_2()
                 .rounded(px(10.))
                 .border_1()
                 .border_color(theme.border())
@@ -239,14 +251,17 @@ impl BillPage {
             .id(("bill-table", i))
             .when(lit, |el| el.border_color(accent))
             .tooltip(move |window, cx| Tooltip::new(label.clone()).build(window, cx))
-            .child(
-                Icon::new(gpui_kit::assets::IconName::Table)
-                    .small()
-                    .text_color(theme.text_muted()),
-            )
+            .when(layout.table_w >= 120., |el| {
+                el.child(
+                    Icon::new(gpui_kit::assets::IconName::Table)
+                        .small()
+                        .text_color(theme.text_muted()),
+                )
+            })
             .child(
                 div()
                     .truncate()
+                    .text_ellipsis_middle()
                     .font_family(theme.mono_font())
                     .child(title.clone()),
             )
@@ -256,8 +271,10 @@ impl BillPage {
             let is_hot = Some(id) == shown;
             let pending = step.outcome.row_count.is_none() && step.outcome.error.is_none();
             let y = layout.top(k, steps.len(), STEP_H);
+            let summary = step_line(step);
             Plain::new(("bill-step", k))
                 .accessibility_label(format!("Step {}", step.started.step))
+                .tooltip(crate::app::layout::full_text(summary.clone()))
                 .absolute()
                 .left(px(layout.step_x))
                 .top(px(y))
@@ -268,7 +285,7 @@ impl BillPage {
                 .items_start()
                 .justify_center()
                 .gap_0p5()
-                .px_3()
+                .px_2()
                 .rounded(px(10.))
                 .border_1()
                 .border_color(if is_hot { accent } else { theme.border() })
@@ -292,7 +309,7 @@ impl BillPage {
                             theme.text_muted()
                         })
                         .when(pending, |el| el.opacity(0.8))
-                        .child(step_line(step)),
+                        .child(summary),
                 )
         });
         let answered = journey.answer.is_some();
@@ -309,10 +326,12 @@ impl BillPage {
             layout.answer_w,
             ANSWER_H,
         )
+        .id("bill-answer")
+        .test_support()
         .justify_center()
         .font_weight(FontWeight::SEMIBOLD)
         .when(!answered, |el| el.text_color(theme.text_muted()))
-        .child(Head(px(16.)))
+        .when(layout.answer_w >= 124., |el| el.child(Head(px(16.))))
         .child(crate::notebook::text(label));
         div().flex_none().p(PAD).child(
             div()

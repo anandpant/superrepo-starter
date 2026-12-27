@@ -1,0 +1,10 @@
+[package]
+name = "mallard-foundry-auth"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Stack address and token validation shared by Foundry queries, models and saved connections."
+
+[dependencies]
+anyhow = "1.0.105"
+url = "2.5.9"

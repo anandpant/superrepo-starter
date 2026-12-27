@@ -3,8 +3,8 @@ use std::{path::PathBuf, rc::Rc};
 use gpui_kit::{
     TestSupportExt as _,
     component::{
-        Icon, IconName, Sizable as _,
-        button::Button,
+        Disableable as _, Icon, IconName, Sizable as _,
+        button::{Button, ButtonVariants as _},
         h_flex,
         input::{Input, InputEvent, InputState},
         list::ListItem,
@@ -15,8 +15,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _,
     *,
 };
-use mallard_agent_loop::Secret;
-use mallard_source::Location;
+use mallard_source::{Location, SourceRef};
 
 use crate::{
     app::{
@@ -32,7 +31,11 @@ pub enum SourcePickerEvent {
     Remove(Location),
     Changed,
     Connect(&'static str),
-    Account(Location, Account),
+    Connected {
+        source: SourceRef,
+        account: Account,
+        switch: bool,
+    },
 }
 
 impl EventEmitter<SourcePickerEvent> for SourcePicker {}
@@ -50,6 +53,7 @@ pub struct Form {
     pub address: Entity<InputState>,
     pub token: Option<Entity<InputState>>,
     pub error: Option<SharedString>,
+    updating: bool,
     submitted: String,
     pub(crate) check_task: Option<Task<()>>,
     _enter: Vec<Subscription>,
@@ -83,6 +87,14 @@ impl SourcePicker {
 
     pub(crate) fn has_current(&self) -> bool {
         self.sources.contains(&self.current)
+    }
+
+    pub(crate) fn location_for(&self, account: &Account, cx: &App) -> Option<Location> {
+        let comp = composition(cx);
+        self.sources
+            .iter()
+            .find(|s| comp.account(s).as_ref() == Some(account))
+            .cloned()
     }
 
     pub(crate) fn set_current(&mut self, current: Location, cx: &mut Context<Self>) {
@@ -122,6 +134,11 @@ impl SourcePicker {
         match connector.form() {
             AddForm::Address { .. } => self.show_form(kind, None, None, window, cx),
             AddForm::File => self.choose_file(kind, window, cx),
+            AddForm::Token { .. }
+                if self.has_current() && self.sources.iter().any(|s| s.kind() == kind) =>
+            {
+                self.show_form(kind, None, None, window, cx)
+            }
             AddForm::Token { .. } => cx.emit(SourcePickerEvent::Connect(kind)),
         }
     }
@@ -136,11 +153,10 @@ impl SourcePicker {
         let Some(connector) = connector(kind, cx) else {
             return;
         };
-        let Some(address) = account
-            .as_ref()
-            .and_then(Account::address)
-            .map(str::to_owned)
-        else {
+        let Some((account, address)) = account.and_then(|account| {
+            let address = account.address()?.to_owned();
+            Some((account, address))
+        }) else {
             self.show_form(kind, None, None, window, cx);
             return;
         };
@@ -149,41 +165,40 @@ impl SourcePicker {
             cx.emit(SourcePickerEvent::Switch(location));
             return;
         }
-        let opened = account
-            .as_ref()
-            .map(Account::secret)
-            .transpose()
-            .map(Option::flatten)
-            .and_then(|secret| match secret {
-                Some(secret) => connector.open(&address, Some(&secret)).map(Some),
-                None => Ok(None),
-            });
-        let check = cx.background_spawn(crate::runtime::enter(async move {
-            match opened? {
-                Some(source) => source.check().await.map(|()| true),
-                None => Ok(false),
-            }
-        }));
         self.show_form(kind, Some(address.clone()), None, window, cx);
-        if let Some(form) = &mut self.form {
-            form.check_task = Some(cx.spawn_in(window, async move |this, cx| {
-                let result: anyhow::Result<bool> = check.await;
-                _ = this.update_in(cx, |this, window, cx| match result {
-                    Ok(true) => {
-                        this.form = None;
-                        cx.emit(SourcePickerEvent::Switch(location));
-                    }
-                    Ok(false) => this.show_form(kind, Some(address), None, window, cx),
-                    Err(e) => this.show_form(
-                        kind,
-                        Some(address),
-                        Some(format!("{e:#}").into()),
-                        window,
-                        cx,
-                    ),
-                });
-            }));
-        }
+        let Some(form) = &mut self.form else {
+            return;
+        };
+        let saved = account.clone();
+        let read = cx.background_spawn(async move { saved.secret() });
+        form.check_task = Some(cx.spawn_in(window, async move |this, cx| {
+            let result = async {
+                let Some(secret) = read.await? else {
+                    return anyhow::Ok(None);
+                };
+                let source = connector.open(&address, Some(&secret))?;
+                cx.background_spawn(crate::runtime::enter(async move {
+                    source.check().await?;
+                    Ok(Some(source))
+                }))
+                .await
+            }
+            .await;
+            _ = this.update(cx, |this, cx| {
+                if let Ok(Some(source)) = result {
+                    this.close(cx);
+                    cx.emit(SourcePickerEvent::Connected {
+                        source,
+                        account,
+                        switch: true,
+                    });
+                } else if let Some(form) = &mut this.form {
+                    form.check_task = None;
+                    form.error = result.err().map(|e| format!("{e:#}").into());
+                    cx.notify();
+                }
+            });
+        }));
         cx.notify();
     }
 
@@ -210,7 +225,20 @@ impl SourcePicker {
         true
     }
 
-    pub(crate) fn show_form(
+    pub(crate) fn update_token(
+        &mut self,
+        location: &Location,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.ask_to_connect(location, None, window, cx)
+            && let Some(form) = &mut self.form
+        {
+            form.updating = true;
+        }
+    }
+
+    fn show_form(
         &mut self,
         kind: &'static str,
         address: Option<String>,
@@ -248,46 +276,43 @@ impl SourcePicker {
         if focus_now {
             focus.update(cx, |input, cx| input.focus(window, cx));
         }
-        let mut enter = vec![];
-        match &token {
-            Some(token) => {
-                let next = token.clone();
-                enter.push(
-                    cx.subscribe_in(&typed, window, move |_, _, event, window, cx| {
-                        if let InputEvent::PressEnter { .. } = event {
-                            next.update(cx, |input, cx| input.focus(window, cx));
+        let enter = std::iter::once(&typed)
+            .chain(token.iter())
+            .map(|field| {
+                cx.subscribe_in(field, window, |this, field, event, window, cx| {
+                    let Some(form) = &mut this.form else {
+                        return;
+                    };
+                    match event {
+                        InputEvent::PressEnter { .. } => {
+                            if *field == form.address
+                                && let Some(token) = &form.token
+                            {
+                                token.update(cx, |input, cx| input.focus(window, cx));
+                            } else {
+                                this.submit(window, cx);
+                            }
                         }
-                    }),
-                );
-                enter.push(
-                    cx.subscribe_in(token, window, |this, _, event, window, cx| {
-                        if let InputEvent::PressEnter { .. } = event {
-                            this.submit(window, cx);
-                        }
-                    }),
-                );
-            }
-            None => enter.push(
-                cx.subscribe_in(&typed, window, |this, _, event, window, cx| match event {
-                    InputEvent::PressEnter { .. } => this.submit(window, cx),
-                    InputEvent::Change => {
-                        if let Some(form) = this.form.as_mut()
-                            && form.address.read(cx).value().as_ref() != form.submitted
-                        {
+                        InputEvent::Change => {
+                            if form.token.is_none()
+                                && field.read(cx).value().as_ref() != form.submitted
+                            {
+                                form.check_task = None;
+                            }
                             form.error = None;
-                            form.check_task = None;
                             cx.notify();
                         }
+                        _ => {}
                     }
-                    _ => {}
-                }),
-            ),
-        }
+                })
+            })
+            .collect();
         self.form = Some(Form {
             kind,
             address: typed,
             token,
             error,
+            updating: false,
             submitted: String::new(),
             check_task: None,
             _enter: enter,
@@ -335,26 +360,34 @@ impl SourcePicker {
             return;
         }
         form.error = None;
-        let secret = token.clone().map(Secret::new);
-        let opened = connector.open(&address, secret.as_ref());
-        let check = cx.background_spawn(crate::runtime::enter(async move {
-            opened?.check().await?;
-            if let (Some(account), Some(token)) = (&account, &token) {
-                account.store(token)?;
-            }
-            anyhow::Ok(account.filter(|_| token.is_some()))
-        }));
+        let updating = form.updating;
+        let check = if let (Some(account), Some(token)) = (account, token) {
+            let save = composition(cx).save_key(&account, token, Some(&location));
+            cx.background_spawn(async move {
+                let (_, source) = save.await?;
+                anyhow::Ok(source.map(|source| (source, account)))
+            })
+        } else {
+            let opened = connector.open(&address, None);
+            cx.background_spawn(crate::runtime::enter(async move {
+                opened?.check().await?;
+                Ok(None)
+            }))
+        };
         form.check_task = Some(cx.spawn_in(window, async move |this, cx| {
             let result = check.await;
             _ = this.update(cx, |this, cx| match result {
-                Ok(account) => {
-                    if account.is_some() {
-                        this.form = None;
+                Ok(connected) => {
+                    if let Some((source, account)) = connected {
+                        this.close(cx);
+                        cx.emit(SourcePickerEvent::Connected {
+                            source,
+                            account,
+                            switch: !updating,
+                        });
+                    } else {
+                        cx.emit(SourcePickerEvent::Switch(location));
                     }
-                    if let Some(account) = account {
-                        cx.emit(SourcePickerEvent::Account(location.clone(), account));
-                    }
-                    cx.emit(SourcePickerEvent::Switch(location));
                 }
                 Err(e) => {
                     if let Some(form) = &mut this.form {
@@ -536,17 +569,11 @@ impl SourcePicker {
                 .child(label)
         };
         let body = v_flex().w(px(380.)).gap_2p5();
-        let back = Button::new("back-to-sources")
-            .inline_button()
-            .label("Back")
-            .icon(IconName::ArrowLeft)
-            .on_click(cx.listener(|this, _, _, cx| this.close(cx)));
         let content = if let Some(form) = &self.form
             && let Some(connector) = comp.connector(form.kind)
         {
             body.child(heading(form_title(connector.as_ref()).into()))
-                .child(Self::render_form(form, connector.as_ref(), view, cx))
-                .child(back)
+                .child(Self::render_form(form, connector.as_ref(), view, true, cx))
         } else {
             let choices = comp.connectors.iter().map(|connector| {
                 let add = connector.add();
@@ -624,6 +651,15 @@ impl SourcePicker {
     fn render_source_menu(&self, view: WeakEntity<Self>, window: &Window, cx: &App) -> AnyElement {
         let theme = tokens(cx);
         let comp = composition(cx);
+        if let Some(form) = &self.form
+            && let Some(connector) = comp.connector(form.kind)
+        {
+            return v_flex()
+                .w(px(380.))
+                .p_2()
+                .child(Self::render_form(form, connector.as_ref(), view, false, cx))
+                .into_any_element();
+        }
         let current_name = comp.name(&self.current);
         let rows = self
             .sources
@@ -632,8 +668,14 @@ impl SourcePicker {
             .map(|(ix, location)| {
                 let is_current = *location == self.current;
                 let (name, address) = (comp.name(location), location.address().to_owned());
-                let (choose, remove) = (view.clone(), view.clone());
-                let moves = format!("Remove. Tabs on it move to {current_name}.");
+                let (choose, remove, update) = (view.clone(), view.clone(), view.clone());
+                let token = comp
+                    .connector(location.kind())
+                    .is_some_and(|c| matches!(c.form(), AddForm::Token { .. }));
+                let mut moves = format!("Remove. Tabs on it move to {current_name}.");
+                if token {
+                    moves.push_str(" Bill keeps the saved token.");
+                }
                 let details = v_flex()
                     .id("source-address")
                     .flex_1()
@@ -670,6 +712,24 @@ impl SourcePicker {
                                     .text_color(theme.text_muted()),
                             )
                             .child(details)
+                            .when(token, |row| {
+                                let location = location.clone();
+                                row.child(
+                                    Button::new(("update-token", ix))
+                                        .secondary_button()
+                                        .label("Update token")
+                                        .accessibility_label(format!(
+                                            "Update token for {}",
+                                            location.address()
+                                        ))
+                                        .on_click(move |_, window, cx| {
+                                            cx.stop_propagation();
+                                            _ = update.update(cx, |this, cx| {
+                                                this.update_token(&location, window, cx)
+                                            });
+                                        }),
+                                )
+                            })
                             .when(!is_current, |row| {
                                 let location = location.clone();
                                 row.child(
@@ -693,44 +753,36 @@ impl SourcePicker {
         let actions = comp.connectors.iter().map(|connector| {
             let kind = connector.kind();
             let add = connector.add();
-            match &self.form {
-                Some(form) if form.kind == kind => {
-                    Self::render_form(form, connector.as_ref(), view.clone(), cx)
-                }
-                _ => {
-                    let view = view.clone();
-                    v_flex()
+            let view = view.clone();
+            v_flex()
+                .child(
+                    ListItem::new(add.id)
                         .child(
-                            ListItem::new(add.id)
-                                .child(
-                                    h_flex()
-                                        .gap_2()
-                                        .text_sm()
-                                        .child(Icon::new(add.menu_icon).small())
-                                        .child(add.menu),
-                                )
-                                .on_click(move |_, window, cx| {
-                                    _ = view.update(cx, |this, cx| this.start(kind, window, cx));
-                                }),
+                            h_flex()
+                                .gap_2()
+                                .text_sm()
+                                .child(Icon::new(add.menu_icon).small())
+                                .child(add.menu),
                         )
-                        .when(matches!(connector.form(), AddForm::File), |el| {
-                            el.children(file_error.clone().map(|error| {
-                                div()
-                                    .id("open-file-error")
-                                    .test_support()
-                                    .px_2()
-                                    .pb_1()
-                                    .text_xs()
-                                    .text_color(theme.danger())
-                                    .child(error)
-                            }))
-                        })
-                        .into_any_element()
-                }
-            }
+                        .on_click(move |_, window, cx| {
+                            _ = view.update(cx, |this, cx| this.start(kind, window, cx));
+                        }),
+                )
+                .when(matches!(connector.form(), AddForm::File), |el| {
+                    el.children(file_error.clone().map(|error| {
+                        div()
+                            .id("open-file-error")
+                            .test_support()
+                            .px_2()
+                            .pb_1()
+                            .text_xs()
+                            .text_color(theme.danger())
+                            .child(error)
+                    }))
+                })
         });
         v_flex()
-            .w(px(340.))
+            .w(px(380.))
             .gap_0p5()
             .child(
                 h_flex()
@@ -759,89 +811,118 @@ impl SourcePicker {
         form: &Form,
         connector: &dyn Connector,
         view: WeakEntity<Self>,
+        first: bool,
         cx: &App,
     ) -> AnyElement {
         let theme = tokens(cx);
         let id = connector.add().id;
-        let field = |text: SharedString| div().text_xs().text_color(theme.text_muted()).child(text);
         let checking = form.check_task.is_some();
+        let field =
+            |label: SharedString| div().text_sm().text_color(theme.text_muted()).child(label);
+        let address_label: SharedString = match connector.form() {
+            AddForm::Address { field, .. } | AddForm::Token { field, .. } => field.into(),
+            AddForm::File => unreachable!(),
+        };
+        let address = form.address.read(cx).value();
+        let incomplete = form.token.as_ref().is_some_and(|token| {
+            address.trim().is_empty() || token.read(cx).value().trim().is_empty()
+        });
+        let only_choice = first && composition(cx).connectors.len() == 1;
+        let dismiss = view.clone();
+        let cancel = if first {
+            Button::new("back-to-sources")
+                .ghost()
+                .label("Back")
+                .icon(IconName::ArrowLeft)
+        } else {
+            Button::new("cancel-source").label("Cancel")
+        }
+        .disabled(checking)
+        .on_click(move |_, _, cx| {
+            _ = dismiss.update(cx, |this, cx| {
+                this.reset();
+                this.open = !first;
+                cx.notify();
+            });
+        });
         let confirm = Button::new(SharedString::from(format!("{id}-confirm")))
-            .primary_button()
-            .label(match (&form.token, &form.error) {
-                (Some(_), _) => "Connect",
-                (None, Some(_)) => "Try again",
-                (None, None) => "Add",
+            .primary()
+            .when(only_choice, |button| button.w_full())
+            .label(if form.updating {
+                "Update token"
+            } else if form.token.is_some() {
+                "Connect"
+            } else if form.error.is_some() {
+                "Try again"
+            } else {
+                "Add server"
             })
             .tooltip(keys::label("enter"))
+            .disabled(checking || incomplete)
             .loading(checking)
             .on_click(move |_, window, cx| {
                 _ = view.update(cx, |this, cx| this.submit(window, cx));
             });
-        let error = form.error.clone().map(|error| {
-            div()
-                .id(SharedString::from(format!("{id}-error")))
-                .test_support()
-                .text_xs()
-                .text_color(theme.danger())
-                .child(error)
-        });
-        let address_label: SharedString = match connector.form() {
-            AddForm::Address { field, .. } | AddForm::Token { field, .. } => field.into(),
-            AddForm::File => "".into(),
-        };
-        match &form.token {
-            None => v_flex()
-                .id(SharedString::from(format!("{id}-form")))
-                .test_support()
-                .p_1()
-                .gap_1p5()
-                .child(
-                    h_flex()
-                        .gap_1()
-                        .child(
-                            Input::new(&form.address)
-                                .aria_label(address_label)
-                                .small()
-                                .flex_1(),
-                        )
-                        .child(confirm),
-                )
-                .children(error)
-                .into_any_element(),
-            Some(token) => {
-                let token_label: SharedString = match connector.form() {
-                    AddForm::Token { account, .. } => account.label().into(),
-                    _ => "Token".into(),
-                };
+
+        v_flex()
+            .id(SharedString::from(format!("{id}-form")))
+            .test_support()
+            .gap_3()
+            .child(
                 v_flex()
-                    .id(SharedString::from(format!("{id}-form")))
-                    .test_support()
-                    .p_1()
                     .gap_1()
                     .child(field(address_label.clone()))
-                    .child(
+                    .child(if form.updating {
+                        div()
+                            .id("token-stack")
+                            .test_support()
+                            .text_sm()
+                            .truncate()
+                            .tooltip(crate::app::layout::full_text(address.to_string()))
+                            .child(address)
+                            .into_any_element()
+                    } else {
                         Input::new(&form.address)
                             .id(SharedString::from(format!("{id}-url")))
                             .aria_label(address_label)
-                            .small(),
-                    )
-                    .child(field(capitalized(&token_label)))
-                    .child(
-                        h_flex()
-                            .gap_1()
-                            .child(
-                                Input::new(token)
-                                    .id(SharedString::from(format!("{id}-token")))
-                                    .aria_label(capitalized(&token_label))
-                                    .small()
-                                    .flex_1(),
-                            )
-                            .child(confirm),
-                    )
-                    .children(error)
-                    .into_any_element()
-            }
-        }
+                            .disabled(checking && form.token.is_some())
+                            .into_any_element()
+                    }),
+            )
+            .when_some(form.token.as_ref(), |el, token| {
+                let label = match connector.form() {
+                    AddForm::Token { account, .. } => capitalized(account.label()),
+                    _ => unreachable!(),
+                };
+                el.child(
+                    v_flex().gap_1().child(field(label.clone())).child(
+                        Input::new(token)
+                            .id(SharedString::from(format!("{id}-token")))
+                            .aria_label(label)
+                            .disabled(checking),
+                    ),
+                )
+            })
+            .when_some(form.error.clone(), |el, error| {
+                el.child(
+                    div()
+                        .id(SharedString::from(format!("{id}-error")))
+                        .test_support()
+                        .text_sm()
+                        .text_color(theme.danger())
+                        .child(error),
+                )
+            })
+            .child(
+                h_flex()
+                    .pt_1()
+                    .gap_2()
+                    .justify_end()
+                    .when(first, |row| row.justify_between())
+                    .when(!only_choice, |row| row.child(cancel))
+                    .child(confirm),
+            )
+            .into_any_element()
     }
 }
 

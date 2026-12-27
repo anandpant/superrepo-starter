@@ -1,0 +1,6 @@
+[package]
+name = "mallard-sse"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "A bounded reader for server-sent events from models and the lake."

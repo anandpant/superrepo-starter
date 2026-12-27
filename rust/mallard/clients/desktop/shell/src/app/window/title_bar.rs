@@ -17,19 +17,6 @@ impl MallardWindow {
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(el)
         };
-        let run = if self.active_tab().read(cx).is_running() {
-            Command::CancelRun
-                .button("cancel")
-                .secondary_button()
-                .icon(IconName::Square)
-                .tooltip(Command::CancelRun.shortcut_label())
-        } else {
-            Command::Run
-                .button("run")
-                .primary_button()
-                .icon(IconName::Play)
-                .tooltip(Command::Run.hint_for("Run the selection, or everything"))
-        };
         let explore = self.page == Page::Explore;
         let connected = self.source_picker.read(cx).has_current();
         let pages: Vec<_> = composition(cx)
@@ -93,7 +80,6 @@ impl MallardWindow {
                     .pr_3()
                     .when(explore, |el| {
                         el.child(control(self.render_history_button(cx.entity().downgrade())))
-                            .child(control(run.into_any_element()))
                             .child(control(
                                 Button::new("command-palette")
                                     .inline_button()

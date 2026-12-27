@@ -1,7 +1,7 @@
 use arrow_array::RecordBatch;
 use arrow_array::{Array as _, cast::AsArray as _};
 use arrow_cast::display::{ArrayFormatter, FormatOptions};
-use arrow_schema::{DataType, SchemaRef};
+use arrow_schema::{DataType, Field, SchemaRef};
 use gpui_kit::{
     Action, App, AppContext as _, Bounds, Context, Div, FontWeight, InteractiveElement as _,
     IntoElement, ParentElement as _, Pixels, Point, SharedString, Stateful,
@@ -118,18 +118,18 @@ fn is_number(t: &DataType) -> bool {
     t.is_numeric() || matches!(t, DataType::Decimal128(..) | DataType::Decimal256(..))
 }
 
-fn width(name: &str, t: &DataType) -> f32 {
-    let values: f32 = match t {
+fn width(field: &Field) -> Pixels {
+    let values: f32 = match field.data_type() {
         DataType::Boolean => 90.,
         DataType::Date32 | DataType::Date64 => 120.,
         DataType::Timestamp(_, None) => 250.,
         DataType::Timestamp(_, Some(_)) => 290.,
-        t if is_number(t) => 130.,
+        t if is_number(t) => 142.,
         _ => 220.,
     };
-    let ty = crate::workbench::types::duck_type(t).map_or(8, |t| t.len());
-    let header = name.chars().count() as f32 * 8.5 + ty as f32 * 7. + 48.;
-    values.max(header).min(420.)
+    let ty = crate::workbench::types::display_type(field);
+    let header = field.name().chars().count() as f32 * 8.5 + ty.chars().count() as f32 * 7. + 66.;
+    px(values.max(header).min(344.))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -265,7 +265,7 @@ impl TableDelegate for ResultGrid {
                 self.widths
                     .get(col_ix)
                     .copied()
-                    .unwrap_or_else(|| gpui_kit::px(width(field.name(), field.data_type()))),
+                    .unwrap_or_else(|| width(field)),
             )
             .resizable(true)
             .paddings(gpui_kit::Edges {
@@ -273,12 +273,14 @@ impl TableDelegate for ResultGrid {
                 bottom: gpui_kit::px(4.),
                 left: gpui_kit::px(14.),
                 right: gpui_kit::px(14.),
-            })
-            .sort(match self.sorted {
+            });
+        if self.stored.is_some() {
+            column = column.sort(match self.sorted {
                 Some((ix, true)) if ix == col_ix => ColumnSort::Ascending,
                 Some((ix, false)) if ix == col_ix => ColumnSort::Descending,
                 _ => ColumnSort::Default,
             });
+        }
         if is_number(field.data_type()) {
             column = column.text_right();
         }
@@ -312,6 +314,7 @@ impl TableDelegate for ResultGrid {
                 div()
                     .min_w_0()
                     .truncate()
+                    .text_ellipsis_middle()
                     .text_color(tokens(cx).text())
                     .child(field.name().clone()),
             )
@@ -320,7 +323,8 @@ impl TableDelegate for ResultGrid {
                     .truncate()
                     .text_xs()
                     .text_color(tokens(cx).text_muted())
-                    .max_w(gpui_kit::relative(0.45))
+                    .flex_shrink_0()
+                    .max_w(gpui_kit::relative(0.68))
                     .child(ty),
             )
     }

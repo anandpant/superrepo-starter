@@ -73,6 +73,10 @@ impl Local {
         self.journeys().get(&id).cloned()
     }
 
+    pub(crate) fn take_journey(&self, id: Uuid) -> Option<JourneyDetail> {
+        self.journeys().remove(&id)
+    }
+
     pub async fn read(&self, journey: Uuid, request: Query) -> Result<Read> {
         let started = {
             let mut journeys = self.journeys();
@@ -103,15 +107,16 @@ impl Local {
             Ok((limited, preview, total, reply.meta.truncated))
         });
         let ms = clock.elapsed().as_millis() as i64;
-        let (outcome, first_rows) = match &read {
-            Ok((_, preview, total, _)) => (
+        let (outcome, first_rows, result) = match read {
+            Ok((limited, preview, total, truncated)) => (
                 StepOutcome {
-                    row_count: Some(*total as i64),
+                    row_count: Some(total as i64),
                     ms: Some(ms),
                     cached: Some(false),
                     ..StepOutcome::default()
                 },
-                Some(preview.clone()),
+                Some(preview),
+                Ok((limited, truncated)),
             ),
             Err(error) => (
                 StepOutcome {
@@ -120,6 +125,7 @@ impl Local {
                     ..StepOutcome::default()
                 },
                 None,
+                Err(error),
             ),
         };
         if let Some(step) = self
@@ -138,7 +144,7 @@ impl Local {
             first_rows,
             outcome,
         }));
-        let (limited, _, _, truncated) = read?;
+        let (limited, truncated) = result?;
         Ok(Read {
             snapshot_id: None,
             columns: limited.rows.columns,
@@ -218,7 +224,7 @@ impl ToolSource for Local {
 }
 
 impl crate::place::Place for Local {
-    fn guide(&self) -> &'static str {
+    fn guide(&self) -> String {
         self.source.guide()
     }
 

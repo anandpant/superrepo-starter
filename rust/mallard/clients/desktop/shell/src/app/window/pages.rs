@@ -70,14 +70,16 @@ impl MallardWindow {
             | Command::ShowPage(_)
             | Command::Feature(_)
             | Command::ChooseAgent(_)
-            | Command::ReplaceKey(_)
-            | Command::RemoveKey(_)
             | Command::SendAsk
             | Command::CancelAsk
             | Command::RetrySave
             | Command::DismissRestore
             | Command::DiscardSession => None,
-            Command::OpenAsk if self.page == Page::Bill => None,
+            Command::OpenAsk | Command::ReplaceKey(_) | Command::RemoveKey(_)
+                if self.page == Page::Bill =>
+            {
+                None
+            }
             _ => Some(Page::Explore),
         }
     }

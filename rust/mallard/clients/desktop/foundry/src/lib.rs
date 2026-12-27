@@ -8,8 +8,9 @@ use mallard_desktop_shell::{
     composition::{AddAction, AddForm, Connector, ModelChoice, ModelProvider},
     sources::accounts::{Account, Kind},
 };
+use mallard_foundry_auth::stack_url;
 use mallard_source::SourceRef;
-use mallard_source_foundry::{Foundry, KIND, stack_url};
+use mallard_source_foundry::{Foundry, KIND};
 
 pub struct FoundryConnector;
 
@@ -34,7 +35,7 @@ impl Connector for FoundryConnector {
         AddAction {
             id: "connect-foundry",
             first_run: "Connect Palantir Foundry",
-            menu: "Connect Foundry…",
+            menu: "Add Foundry stack…",
             icon: IconName::Cloud,
             menu_icon: IconName::Plug,
             art: Some(Lab::Palantir),
@@ -47,6 +48,11 @@ impl Connector for FoundryConnector {
             field: "Foundry stack URL",
             account: Kind::FoundryToken,
         }
+    }
+
+    fn cache_hint(&self, sql: &str) -> Option<String> {
+        mallard_source_foundry::cache_risk(sql)
+            .map(|name| format!("{name} may prevent result caching"))
     }
 
     fn normalize(&self, typed: &str) -> Result<String> {

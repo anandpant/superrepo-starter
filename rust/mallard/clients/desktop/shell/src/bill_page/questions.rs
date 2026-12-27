@@ -28,6 +28,7 @@ impl BillPage {
             };
             Plain::new(("bill-question", ix))
                 .accessibility_label(journey.question.clone())
+                .tooltip(crate::app::layout::full_text(journey.question.clone()))
                 .w_full()
                 .flex()
                 .flex_col()
@@ -42,7 +43,8 @@ impl BillPage {
                 .child(
                     div()
                         .w_full()
-                        .truncate()
+                        .line_clamp(2)
+                        .text_ellipsis()
                         .text_sm()
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(theme.text())

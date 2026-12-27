@@ -91,7 +91,7 @@ With Rust installed through rustup, run this from the repository root.
 rust/mallard/clients/desktop/install.sh
 ```
 
-The app builds independently of the web app and the local ontology. You can skip the Foundry CLI and pnpm setup if you only want the desktop client.
+You can skip the Foundry CLI, pnpm and ontology setup. To try Bill without a desktop or a Foundry account, run the [four-row example](rust/mallard/README.md#try-bill-without-the-desktop).
 
 ## Make it yours
 

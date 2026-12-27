@@ -45,6 +45,7 @@ use mallard_source::{Location, SourceRef};
 
 use crate::{
     app::keys,
+    app::layout,
     app::saved::{self, Appearance, HISTORY, Ran, RanOutcome, Saved, SavedTab, Store},
     app::theme::{Controls as _, Tabs as _, tokens},
     art::bill::Bill,
@@ -92,6 +93,16 @@ struct Known {
     checker: Option<Checker>,
 }
 
+impl Known {
+    fn new(source: SourceRef) -> Self {
+        Self {
+            source,
+            catalog: None,
+            checker: None,
+        }
+    }
+}
+
 const CONTEXT: &str = "Mallard";
 
 pub fn init(composition: Composition, cx: &mut App) {
@@ -129,7 +140,7 @@ pub enum AskView {
 }
 
 const ASK_PANEL_MIN: Pixels = px(280.);
-const WORK_MIN_BESIDE_ASK: Pixels = px(360.);
+const SIDEBAR_WIDTH: Pixels = px(270.);
 
 #[derive(Clone, Copy, PartialEq)]
 enum Entries {
@@ -152,6 +163,7 @@ pub struct MallardWindow {
     pub catalog: CatalogState,
     layout: Entity<ResizableState>,
     tab_scroll: ScrollHandle,
+    tab_overflow: Pixels,
     session_error: Option<(SharedString, SessionIssue)>,
     discard_on_close: bool,
     known: HashMap<Location, Known>,
@@ -199,6 +211,7 @@ impl Drop for MallardWindow {
 enum SessionIssue {
     Restore,
     Save,
+    Notebook,
     Close,
     PausedClose,
 }
@@ -257,7 +270,7 @@ impl MallardWindow {
         let selected = startup
             .or(source.filter(|s| comp.knows(s)))
             .or_else(|| sources.first().cloned());
-        let (current, invalid) = match selected.as_ref().map(|s| comp.open(s)).transpose() {
+        let (current, mut invalid) = match selected.as_ref().map(|s| comp.open(s)).transpose() {
             Ok(source) => (source, None),
             Err(error) => (None, Some(error)),
         };
@@ -273,12 +286,21 @@ impl MallardWindow {
         };
         let tree = cx.new(|cx| TreeState::new(cx));
         let menus = item_menu::ItemMenus::new(cx);
-        let journal = Journal::open(store.journal_path());
+        let mut journal = Journal::open(store.journal_path());
+        let warning = warning.or(journal.warning.take());
         let notebook = cx.new(|cx| Notebook::new(journal, menus.anchor.clone(), cx));
         let home = cx.new(|cx| crate::home::Home::new(notebook.clone(), cx));
-        let ask =
-            cx.new(|cx| AskPanel::new(agent, accounts, location.clone(), current.clone(), cx));
         let source_picker = cx.new(|_| SourcePicker::new(sources, location.clone()));
+        let ask = cx.new(|cx| {
+            AskPanel::new(
+                agent,
+                accounts,
+                source_picker.clone(),
+                location.clone(),
+                current.clone(),
+                cx,
+            )
+        });
         let bill_page =
             cx.new(|cx| crate::bill_page::BillPage::new(ask.clone(), notebook.clone(), cx));
         let status_bill = cx.new(|_| Bill::new(px(18.)));
@@ -320,14 +342,7 @@ impl MallardWindow {
         home.update(cx, |home, _| home.set_features(features.clone()));
         let mut known = HashMap::new();
         if let Some(source) = &current {
-            known.insert(
-                location.clone(),
-                Known {
-                    source: source.clone(),
-                    catalog: None,
-                    checker: None,
-                },
-            );
+            known.insert(location.clone(), Known::new(source.clone()));
         }
         let mut this = Self {
             page: Page::Home,
@@ -341,6 +356,7 @@ impl MallardWindow {
             catalog: CatalogState::Loading,
             layout,
             tab_scroll: ScrollHandle::default(),
+            tab_overflow: px(0.),
             session_error: None,
             discard_on_close: false,
             notebook,
@@ -424,12 +440,21 @@ impl MallardWindow {
         this.apply_appearance(window, cx);
         if selected.is_none() {
             window.set_window_title("Mallard");
+            if let [only] = composition(cx).connectors.as_slice()
+                && matches!(only.form(), AddForm::Token { .. })
+            {
+                let kind = only.kind();
+                this.source_picker
+                    .update(cx, |picker, cx| picker.start(kind, window, cx));
+            }
         } else if invalid.is_some() {
             window.set_window_title("Mallard");
-            if let Some(selected) = selected {
-                this.source_picker.update(cx, |picker, cx| {
-                    picker.ask_to_connect(&selected, None, window, cx)
-                });
+            if let Some(selected) = selected
+                && this.source_picker.update(cx, |picker, cx| {
+                    picker.ask_to_connect(&selected, invalid.clone().map(Into::into), window, cx)
+                })
+            {
+                invalid = None;
             }
         } else {
             this.show_source(true, window, cx);
@@ -478,14 +503,8 @@ impl MallardWindow {
             return Ok(known.source.clone());
         }
         let source = composition(cx).open(location)?;
-        self.known.insert(
-            location.clone(),
-            Known {
-                source: source.clone(),
-                catalog: None,
-                checker: None,
-            },
-        );
+        self.known
+            .insert(location.clone(), Known::new(source.clone()));
         Ok(source)
     }
 
@@ -516,8 +535,16 @@ impl MallardWindow {
         if !initial && location == self.shown {
             return;
         }
+        if location != self.shown {
+            self.search.clear(window, cx);
+        }
         self.shown = location.clone();
         let source = self.source(cx);
+        self.search.set_source(
+            source.as_ref().is_some_and(|s| s.browser().is_some()),
+            window,
+            cx,
+        );
         let name = composition(cx).name(&location);
         window.set_window_title(&format!("Mallard — {name}"));
         self.source_picker
@@ -603,6 +630,32 @@ impl MallardWindow {
         cx.notify();
     }
 
+    fn refresh_connection(
+        &mut self,
+        location: &Location,
+        source: Option<&SourceRef>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(source) = source {
+            self.known
+                .insert(location.clone(), Known::new(source.clone()));
+        } else {
+            self.known.remove(location);
+        }
+        for tab in &self.tabs {
+            if tab.read(cx).location() == location {
+                tab.update(cx, |tab, cx| {
+                    tab.cancel(cx);
+                    tab.set_source(location.clone(), source.cloned(), None, cx)
+                });
+            }
+        }
+        if self.shown == *location && self.has_source(cx) {
+            self.show_source(true, window, cx);
+        }
+    }
+
     fn on_source_picker_event(
         &mut self,
         _: &Entity<SourcePicker>,
@@ -616,7 +669,7 @@ impl MallardWindow {
             SourcePickerEvent::Changed => self.save_soon(cx),
             SourcePickerEvent::Connect(kind) => {
                 let account = match composition(cx).connector(kind).map(|c| c.form()) {
-                    Some(AddForm::Token { account, .. }) => self.ask.read(cx).account(account),
+                    Some(AddForm::Token { account, .. }) => self.ask.read(cx).account(account, cx),
                     _ => None,
                 };
                 let kind = *kind;
@@ -624,11 +677,23 @@ impl MallardWindow {
                     picker.connect_with(kind, account, window, cx)
                 });
             }
-            SourcePickerEvent::Account(location, account) => {
-                self.known.remove(location);
-                self.ask
-                    .update(cx, |ask, cx| ask.set_account(account.clone(), cx));
-                self.save_soon(cx);
+            SourcePickerEvent::Connected {
+                source,
+                account,
+                switch,
+            } => {
+                let location = source.location();
+                self.refresh_connection(&location, Some(source), window, cx);
+                if *switch {
+                    self.ask
+                        .update(cx, |ask, cx| ask.set_account(account.clone(), cx));
+                    self.switch_source(&location, window, cx);
+                } else {
+                    if self.ask.read(cx).account(account.kind(), cx).as_ref() == Some(account) {
+                        self.ask.update(cx, |ask, cx| ask.forget_key(account, cx));
+                    }
+                    self.focus_active(window, cx);
+                }
             }
         }
     }
@@ -716,7 +781,12 @@ impl MallardWindow {
     fn save_now(&mut self, cx: &App) -> anyhow::Result<()> {
         self.save_task = Task::ready(());
         let (store, seq, saved) = self.snapshot(cx);
-        store.save(seq, &saved)
+        let session = store.save(seq, &saved);
+        self.notebook.read(cx).flush()?;
+        if matches!(self.session_error, Some((_, SessionIssue::Notebook))) {
+            self.session_error = None;
+        }
+        session
     }
 
     fn saved_result(
@@ -740,7 +810,12 @@ impl MallardWindow {
                 );
                 self.session_error = Some((message.into(), issue));
             }
-            Ok(()) if !matches!(self.session_error, Some((_, SessionIssue::Restore))) => {
+            Ok(())
+                if !matches!(
+                    self.session_error,
+                    Some((_, SessionIssue::Restore | SessionIssue::Notebook))
+                ) =>
+            {
                 self.session_error = None;
             }
             Ok(()) => {}
@@ -803,27 +878,34 @@ impl MallardWindow {
         let viewport = window.viewport_size().width;
         let beside = self.ask_panel.is_some();
         let work_min = if beside {
-            WORK_MIN_BESIDE_ASK
+            layout::GRID_MIN_WIDTH + layout::INSPECTOR_MIN_WIDTH
         } else {
-            crate::app::layout::WORK_MIN
+            layout::WORK_MIN
         };
         let right_min = if beside { ASK_PANEL_MIN } else { px(0.) };
+        let sidebar_max = (viewport - work_min - right_min).clamp(px(210.), px(560.));
+        let sidebar_width = self
+            .layout
+            .read(cx)
+            .sizes()
+            .first()
+            .copied()
+            .unwrap_or(SIDEBAR_WIDTH)
+            .min(sidebar_max);
         let mut content = h_resizable("mallard")
             .with_state(&self.layout)
             .child(
                 resizable_panel()
-                    .size(px(270.))
+                    .size(SIDEBAR_WIDTH)
                     .fixed()
-                    .size_range(
-                        px(210.)..(viewport - work_min - right_min).clamp(px(210.), px(560.)),
-                    )
-                    .child(self.render_sidebar(window, cx)),
+                    .size_range(px(210.)..sidebar_max)
+                    .child(self.render_sidebar(sidebar_width, window, cx)),
             )
             .child(
                 resizable_panel().size_range(work_min..Pixels::MAX).child(
                     v_flex()
                         .size_full()
-                        .child(self.render_tabs(cx))
+                        .child(self.render_tabs(window, cx))
                         .child(div().flex_1().min_h_0().child(self.active_tab().clone())),
                 ),
             );

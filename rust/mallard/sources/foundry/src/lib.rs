@@ -1,4 +1,7 @@
 mod browse;
+mod cache;
+mod guide;
+mod sql;
 
 use std::{sync::Arc, time::Duration};
 
@@ -11,15 +14,15 @@ use mallard_source::{
     ARROW_LIMIT, Browse, Catalog, Dialect, Location, Query, ReadMeta, Refused, Reply, Source,
     browse::{Column, Entry, Page},
 };
-use reqwest::{Client, Method, RequestBuilder, Response, Url};
+use reqwest::{Client, Method, RequestBuilder, Response};
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
 pub use browse::roots;
+pub use sql::cache_risk;
 
 pub const KIND: &str = "foundry";
-pub const GUIDE: &str = "The source is Palantir Foundry, read through Foundry SQL, which is Spark SQL. Name a dataset or virtual table by its full path in backticks, such as SELECT * FROM `/Space/Project/folder/dataset` LIMIT 10. Foundry SQL takes no parameters, so write values into the query. Every query runs on Foundry's compute: always add a LIMIT or aggregate, and keep reads few and small. Use context to browse Datasets by space, project and folder or Ontology by ontology and object type. Follow the returned paths. Use the exact table reference returned by context. Backquoted object type RIDs run on Ontology SQL. Never mix them with datasets or virtual tables in one query. Limit previews to 100 rows.";
 
 const CONNECT: Duration = Duration::from_secs(10);
 const ANSWER: Duration = Duration::from_secs(60);
@@ -35,6 +38,7 @@ pub struct Foundry {
     base: String,
     token: Arc<str>,
     http: Client,
+    metadata: Arc<browse::Metadata>,
 }
 
 #[derive(Deserialize)]
@@ -58,14 +62,9 @@ struct ErrorBody {
 
 impl Foundry {
     pub fn new(url: &str, token: &str) -> Result<Self> {
-        let stack = parse_stack(url)?;
-        let base = stack.origin().ascii_serialization();
-        let token = token.trim();
-        ensure!(
-            !token.is_empty() && token.bytes().all(|b| b.is_ascii_graphic()),
-            "Paste a Foundry token without spaces."
-        );
-        let plain_http = stack.scheme() == "http";
+        let base = mallard_foundry_auth::stack_url(url)?;
+        let token = mallard_foundry_auth::token(token)?;
+        let plain_http = base.starts_with("http://");
         let mut http = Client::builder()
             .https_only(!plain_http)
             .redirect(reqwest::redirect::Policy::none())
@@ -77,6 +76,7 @@ impl Foundry {
             base,
             token: token.into(),
             http: http.build()?,
+            metadata: Arc::default(),
         })
     }
 
@@ -101,6 +101,9 @@ impl Foundry {
         if status.is_success() {
             return Ok(response);
         }
+        if matches!(status.as_u16(), 401 | 403) {
+            self.clear_cache();
+        }
         let body = read_limited(response, ERROR_LIMIT)
             .await
             .unwrap_or_default();
@@ -115,10 +118,6 @@ impl Foundry {
         )
     }
 
-    pub async fn check(&self) -> Result<()> {
-        self.children(&roots()[0], None).await.map(drop)
-    }
-
     pub async fn query(&self, request: Query) -> Result<Reply> {
         ensure!(
             request.params.is_empty(),
@@ -129,7 +128,7 @@ impl Foundry {
                 position: None,
             }
         );
-        if uses_ontology(&request.sql) {
+        if sql::uses_ontology(&request.sql) {
             let row_limit = request.max_rows.map_or(OBJECT_ROWS, |n| {
                 (n as usize).saturating_add(1).min(OBJECT_ROWS)
             });
@@ -344,42 +343,6 @@ impl Drop for Running {
     }
 }
 
-fn uses_ontology(sql: &str) -> bool {
-    let mut chars = sql.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '-' if chars.next_if_eq(&'-').is_some() => {
-                chars.by_ref().find(|&c| c == '\n');
-            }
-            '/' if chars.next_if_eq(&'*').is_some() => {
-                while let Some(c) = chars.next() {
-                    if c == '*' && chars.next_if_eq(&'/').is_some() {
-                        break;
-                    }
-                }
-            }
-            quote @ ('\'' | '"' | '`') => {
-                let mut name = String::new();
-                while let Some(c) = chars.next() {
-                    if c == quote && chars.next_if_eq(&quote).is_none() {
-                        break;
-                    }
-                    if quote == '`' {
-                        name.push(c);
-                    } else if c == '\\' {
-                        chars.next();
-                    }
-                }
-                if name.starts_with("ri.ontology.main.object-type.") {
-                    return true;
-                }
-            }
-            _ => {}
-        }
-    }
-    false
-}
-
 fn query_path(id: &str, operation: &str) -> String {
     let id: String = url_escape(id);
     format!("sqlQueries/{id}/{operation}")
@@ -397,29 +360,6 @@ fn url_escape(segment: &str) -> String {
         .collect()
 }
 
-pub fn stack_url(typed: &str) -> Result<String> {
-    Ok(parse_stack(typed)?.origin().ascii_serialization())
-}
-
-fn parse_stack(typed: &str) -> Result<Url> {
-    let typed = typed.trim();
-    ensure!(!typed.is_empty(), "Enter your Foundry stack’s URL.");
-    let url = if typed.contains("://") {
-        typed.to_owned()
-    } else {
-        format!("https://{typed}")
-    };
-    let stack = Url::parse(&url)
-        .ok()
-        .filter(|u| matches!(u.scheme(), "https" | "http") && u.host().is_some())
-        .context("That isn’t a web address. Copy your Foundry stack’s URL from the browser.")?;
-    ensure!(
-        stack.scheme() == "https" || matches!(stack.host_str(), Some("127.0.0.1" | "[::1]")),
-        "Use HTTPS for your Foundry stack."
-    );
-    Ok(stack)
-}
-
 async fn read_limited(mut response: Response, limit: usize) -> Result<Vec<u8>> {
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await? {
@@ -435,8 +375,10 @@ async fn read_limited(mut response: Response, limit: usize) -> Result<Vec<u8>> {
 
 fn refusal(status: u16, body: &[u8]) -> anyhow::Error {
     let message = match status {
-        401 => "Foundry refused the token. Check that it’s current, or connect Foundry again with a new token.".to_owned(),
-        403 => "Foundry says this token can’t read that. Check the token’s scopes and your access.".to_owned(),
+        401 => "Foundry rejected this token. Use a current personal access token for this stack."
+            .to_owned(),
+        403 => "Foundry says this token can’t read that. Check the token’s scopes and your access."
+            .to_owned(),
         _ => match serde_json::from_slice::<ErrorBody>(body) {
             Ok(error) => {
                 let name = error
@@ -478,8 +420,8 @@ impl Source for Foundry {
         Dialect::Foundry
     }
 
-    fn guide(&self) -> &'static str {
-        GUIDE
+    fn guide(&self) -> String {
+        guide::for_question(chrono::Local::now().fixed_offset())
     }
 
     fn check(&self) -> BoxFuture<'_, Result<()>> {
@@ -500,6 +442,14 @@ impl Source for Foundry {
 }
 
 impl Browse for Foundry {
+    fn clear_cache(&self) {
+        self.metadata.clear();
+    }
+
+    fn schema_cache(&self) -> mallard_source::browse::SchemaCache {
+        self.metadata.schema_cache()
+    }
+
     fn roots(&self) -> Vec<Entry> {
         roots().into()
     }

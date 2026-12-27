@@ -7,7 +7,7 @@ use mallard_agent_loop::{
 use mallard_model_http::Decoder;
 use serde_json::{Value, json};
 
-use super::{complete, event, interrupted, tool_call};
+use super::{Provider, complete, event, interrupted, tool_call};
 
 pub fn body(rid: &str, request: Request) -> Value {
     let mut messages = vec![json!({"role":"system","content":request.system})];
@@ -62,8 +62,18 @@ pub struct Chat {
     reply: AssistantMessage,
     calls: BTreeMap<u64, Call>,
     text: String,
+    defer_text: bool,
     finished: bool,
     done: bool,
+}
+
+impl Chat {
+    pub fn new(provider: Provider) -> Self {
+        Self {
+            defer_text: provider == Provider::Deepseek,
+            ..Self::default()
+        }
+    }
 }
 
 impl Decoder for Chat {
@@ -109,7 +119,16 @@ impl Decoder for Chat {
         }
         if let Some(text) = delta["content"].as_str().filter(|s| !s.is_empty()) {
             self.text.push_str(text);
-            return Ok(Some(text.into()));
+            if !self.defer_text {
+                return Ok(Some(text.into()));
+            }
+        }
+        if self.defer_text && self.finished {
+            self.defer_text = false;
+            if self.calls.is_empty() {
+                return Ok((!self.text.is_empty()).then(|| self.text.clone()));
+            }
+            self.text.clear();
         }
         Ok(None)
     }
@@ -141,6 +160,26 @@ impl Decoder for Chat {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deepseek_shows_a_direct_reply_once_and_keeps_it_in_history() {
+        let mut stream = Chat::new(Provider::Deepseek);
+        let mut shown = String::new();
+        for frame in [
+            json!({"choices":[{"delta":{"content":"Which "}}]}),
+            json!({"choices":[{"delta":{"content":"dataset?"},"finish_reason":"stop"}]}),
+            json!({"choices":[],"usage":{"completion_tokens":3}}),
+        ] {
+            if let Some(text) = stream.event("", &frame.to_string()).unwrap() {
+                shown.push_str(&text);
+            }
+        }
+        assert_eq!(shown, "Which dataset?");
+        assert_eq!(
+            stream.finish().unwrap().content,
+            [Block::Text { text: shown }]
+        );
+    }
 
     #[test]
     fn a_tool_call_cannot_run_on_a_cut_stream() {

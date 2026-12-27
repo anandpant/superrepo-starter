@@ -102,11 +102,7 @@ impl Account {
 }
 
 fn is_origin(value: &str) -> bool {
-    url::Url::parse(value).is_ok_and(|url| {
-        let allowed = url.scheme() == "https"
-            || (url.scheme() == "http" && matches!(url.host_str(), Some("127.0.0.1" | "[::1]")));
-        allowed && url.origin().ascii_serialization() == value
-    })
+    mallard_foundry_auth::stack_url(value).is_ok_and(|stack| stack == value)
 }
 
 #[cfg(test)]

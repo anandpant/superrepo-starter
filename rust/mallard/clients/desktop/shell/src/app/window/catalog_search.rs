@@ -1,7 +1,7 @@
 use super::*;
 use crate::workbench::catalog::Pending;
 use gpui_kit::base::{
-    TestTextExt as _,
+    Disableable as _, TestTextExt as _,
     actions::{Confirm, SelectDown, SelectLeft, SelectRight, SelectUp},
 };
 use gpui_kit::component::{
@@ -76,6 +76,10 @@ impl CatalogRow {
             Kind::Column { table, .. } => rows[table].tracks_changes(rows),
             _ => false,
         }
+    }
+
+    pub(super) fn is_browsed_table(&self) -> bool {
+        matches!(&self.kind, Kind::Resource { entry, .. } if entry.is_table())
     }
 
     pub(super) fn action(&self) -> Option<Command> {
@@ -153,6 +157,7 @@ impl CatalogRow {
             _ => None,
         };
         let meta = match &self.kind {
+            _ if selected && self.is_browsed_table() => None,
             Kind::Resource { entry, .. } => match entry.kind {
                 EntryKind::VirtualTable => Some("virtual table".to_owned()),
                 EntryKind::Dataset => Some("dataset".to_owned()),
@@ -405,7 +410,7 @@ pub(super) struct CatalogSearch {
 
 impl CatalogSearch {
     pub(super) fn new(window: &mut Window, cx: &mut Context<MallardWindow>) -> Self {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Find tables or columns…"));
+        let input = cx.new(|cx| InputState::new(window, cx));
         cx.subscribe(&input, |this, input, event, cx| {
             if let InputEvent::Change = event {
                 this.search.query = input.read(cx).value().to_lowercase();
@@ -428,6 +433,24 @@ impl CatalogSearch {
             origin: None,
             browsing_from_field: false,
         }
+    }
+
+    pub(super) fn set_source(&self, browsing: bool, window: &mut Window, cx: &mut App) {
+        let placeholder = if browsing {
+            "Search loaded items…"
+        } else {
+            "Find tables or columns…"
+        };
+        self.input.update(cx, |input, cx| {
+            input.set_placeholder(placeholder, window, cx)
+        });
+    }
+
+    pub(super) fn clear(&mut self, window: &mut Window, cx: &mut App) {
+        if self.active() {
+            self.input.update(cx, |input, cx| input.clean(window, cx));
+        }
+        self.browsing_from_field = false;
     }
 
     pub(super) fn active(&self) -> bool {
@@ -561,9 +584,13 @@ pub(super) fn bind_keys(cx: &mut App) {
 }
 
 impl MallardWindow {
-    fn lookup_path(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn cancel_lookup(&mut self) {
         self.search.lookup = Task::ready(());
         self.search.lookup_status = None;
+    }
+
+    pub(super) fn lookup_path(&mut self, cx: &mut Context<Self>) {
+        self.cancel_lookup();
         let (Some(source), CatalogState::Ready(catalog)) = (self.source(cx), &self.catalog) else {
             return;
         };
@@ -663,10 +690,7 @@ impl MallardWindow {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.search
-            .input
-            .update(cx, |input, cx| input.clean(window, cx));
-        self.search.browsing_from_field = false;
+        self.search.clear(window, cx);
         if let Some(origin) = self.search.origin.take().and_then(|h| h.upgrade()) {
             window.focus(&origin, cx);
         } else {
@@ -676,7 +700,9 @@ impl MallardWindow {
     }
 
     pub(super) fn render_catalog_field(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
+        let browsable = self.source(cx).filter(|s| s.browser().is_some());
+        h_flex()
+            .gap_1()
             .key_context("CatalogField")
             .px_2()
             .py_1p5()
@@ -694,12 +720,40 @@ impl MallardWindow {
                 }
             }))
             .child(
-                Input::new(&self.search.input)
-                    .id("catalog-search")
-                    .aria_label("Search catalog")
-                    .small()
-                    .cleanable(true),
+                div().min_w_0().flex_1().child(
+                    Input::new(&self.search.input)
+                        .id("catalog-search")
+                        .aria_label("Search catalog")
+                        .small()
+                        .cleanable(true),
+                ),
             )
+            .when_some(browsable, |row, source| {
+                let reload = Button::new("reload-catalog")
+                    .inline_button()
+                    .icon(IconName::RotateCw)
+                    .accessibility_label(Command::Reload.control_label())
+                    .disabled(matches!(self.catalog, CatalogState::Loading))
+                    .on_click(Command::Reload.on_click());
+                row.child(
+                    div()
+                        .id("schema-cache")
+                        .tooltip(move |window, cx| {
+                            let cache = source
+                                .browser()
+                                .map(|browser| browser.schema_cache())
+                                .unwrap_or_default();
+                            let hits = if cache.hits == 1 { "hit" } else { "hits" };
+                            let action = "Reload catalog and clear schemas shared with Bill";
+                            Tooltip::new(format!(
+                                "{action}\n{} cached · {} {hits}",
+                                cache.entries, cache.hits
+                            ))
+                            .build(window, cx)
+                        })
+                        .child(reload),
+                )
+            })
     }
 
     fn step_match(&mut self, delta: isize, cx: &mut Context<Self>) {

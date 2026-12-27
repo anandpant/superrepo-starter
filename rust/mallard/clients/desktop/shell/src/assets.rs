@@ -10,6 +10,7 @@ icon_assets!(
         Cloud,
         CodeXml,
         Database,
+        Download,
         File,
         FolderOpen,
         MessageSquare,

@@ -1,6 +1,6 @@
-use std::{ops::Deref, sync::Arc};
+use std::ops::Deref;
 
-use gpui_kit::gpui::SharedString;
+use gpui_kit::gpui::{App, SharedString};
 use mallard_journey::{
     Journey, JourneyDetail, JourneyEvent, StartedStep, Step, StepFinished, StepOutcome,
 };
@@ -10,7 +10,7 @@ use tokio::sync::watch;
 use uuid::Uuid;
 
 use super::query_graph::Reads;
-use crate::{composition::SqlTools, workbench::sql_display::pretty};
+use crate::{composition::composition, workbench::sql_display::pretty};
 
 pub(crate) fn author(journey: &Journey) -> String {
     let who = journey.started_by.name();
@@ -49,13 +49,25 @@ pub(crate) struct ShownStep {
     pub step: Step,
     pub shown_sql: SharedString,
     pub reads: Reads,
+    cache_hint: Option<SharedString>,
 }
 
 impl ShownStep {
-    pub(crate) fn new(step: Step, sql: Option<&Arc<dyn SqlTools>>) -> Self {
+    pub(crate) fn cache_hint(&self) -> Option<SharedString> {
+        self.outcome.row_count?;
+        self.cache_hint.clone()
+    }
+
+    pub(crate) fn new(step: Step, source: Option<&Location>, cx: &App) -> Self {
+        let app = composition(cx);
         Self {
             shown_sql: pretty(&step.started.sql).into(),
-            reads: sql
+            cache_hint: source
+                .and_then(|s| app.cache_hint(s, &step.started.sql))
+                .map(Into::into),
+            reads: app
+                .sql
+                .as_ref()
                 .map(|sql| sql.reads(&step.started.sql))
                 .unwrap_or_default(),
             step,

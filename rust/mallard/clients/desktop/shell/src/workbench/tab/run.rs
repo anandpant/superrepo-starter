@@ -30,6 +30,7 @@ pub enum RunState {
         took: Duration,
         snapshot: Option<i64>,
         cached: bool,
+        cache_hint: Option<String>,
         truncated: bool,
         replay: Option<ReadAt>,
     },
@@ -101,6 +102,7 @@ impl QueryTab {
         }
         let source = self.source.clone();
         let name = composition(cx).name(&self.location);
+        let uses_token = composition(cx).account(&self.location).is_some();
         let engine = composition(cx).engine.clone();
         let checker = self.checker.clone();
         let replay = saved.is_some();
@@ -117,11 +119,15 @@ impl QueryTab {
             let sql = sql.clone();
             async move {
                 let Some(source) = source else {
-                    let problem = Problem::new(
-                        format!("Connect {name} to run this query, or choose another source."),
-                        "Choose source",
-                        Command::Sources,
-                    );
+                    let problem = if uses_token {
+                        Problem::new(format!("{name} needs a token to run this query."), "Update token", Command::UpdateToken)
+                    } else {
+                        Problem::new(
+                            format!("Connect {name} to run this query, or choose another source."),
+                            "Choose source",
+                            Command::Sources,
+                        )
+                    };
                     return (values, Err(problem));
                 };
                 let needed = match &checker {
@@ -155,6 +161,7 @@ impl QueryTab {
                     .map_err(|error| match error.downcast_ref::<Refused>() {
                         Some(refused) => {
                             let (label, action) = match refused.status {
+                                401 if uses_token => ("Update token", Command::UpdateToken),
                                 401 | 403 => ("Choose source", Command::Sources),
                                 408 | 429 | 500..=599 => ("Retry", Command::Run),
                                 _ => ("Edit query", Command::FocusEditor),
@@ -164,12 +171,13 @@ impl QueryTab {
                         None => Problem::new(format!("{error:#}"), "Choose source", Command::Sources),
                     })
                     .map(|(reply, mode)| {
+                        let took = started.elapsed();
                         let stored = engine.map(|engine| {
                             engine
                                 .store(&reply.schema, &reply.batches)
                                 .map_err(|e| SharedString::from(format!("{e:#}")))
                         });
-                        CompletedRun { reply, took: started.elapsed(), stored, replay: mode }
+                        CompletedRun { reply, took, stored, replay: mode }
                     });
                 (values, outcome)
             }
@@ -203,6 +211,9 @@ impl QueryTab {
         cx: &mut Context<Self>,
     ) {
         self.clock_task = Task::ready(());
+        let elapsed = outcome
+            .as_ref()
+            .map_or_else(|_| started.elapsed(), |run| run.took);
         let (state, ran) = match outcome {
             Ok(CompletedRun {
                 reply,
@@ -240,6 +251,7 @@ impl QueryTab {
                         took,
                         snapshot,
                         cached,
+                        cache_hint: composition(cx).cache_hint(&self.location, &sql),
                         truncated,
                         replay,
                     },
@@ -257,7 +269,7 @@ impl QueryTab {
             sql,
             params,
             at,
-            took_ms: started.elapsed().as_millis() as u64,
+            took_ms: elapsed.as_millis() as u64,
             outcome: ran,
         }));
         cx.notify();
@@ -304,7 +316,6 @@ impl QueryTab {
 
     pub fn status_line(&self, cx: &App) -> (SharedString, Tone) {
         match &self.run_state {
-            RunState::Idle => ("".into(), Tone::Plain),
             RunState::Running { started } => (
                 format!("Running… {:.1} s", started.elapsed().as_secs_f32()).into(),
                 Tone::Plain,
@@ -314,6 +325,7 @@ impl QueryTab {
                 took,
                 snapshot,
                 cached,
+                cache_hint,
                 truncated,
                 replay,
             } => {
@@ -332,6 +344,9 @@ impl QueryTab {
                 }
                 if *cached {
                     text += " · cached";
+                } else if let Some(hint) = cache_hint {
+                    text += " · ";
+                    text += hint;
                 }
                 if !*truncated {
                     return (text.into(), Tone::Plain);
@@ -343,10 +358,12 @@ impl QueryTab {
                 };
                 (text.into(), Tone::Warning)
             }
-            RunState::Failed(_) if self.table.read(cx).delegate().result.is_some() => {
+            RunState::Idle | RunState::Failed(_)
+                if self.table.read(cx).delegate().result.is_some() =>
+            {
                 ("Showing the previous result".into(), Tone::Warning)
             }
-            RunState::Failed(_) => ("".into(), Tone::Plain),
+            RunState::Idle | RunState::Failed(_) => ("".into(), Tone::Plain),
             RunState::Cancelled => ("Cancelled".into(), Tone::Plain),
         }
     }

@@ -10,7 +10,7 @@ use super::{
     journeys::{JourneyFeed, Selection, ShownStep, Update},
     query_graph::{Graph, TableKey},
 };
-use crate::{app::key_list::KeyList, composition::composition, workbench::catalog::Catalog};
+use crate::{app::key_list::KeyList, workbench::catalog::Catalog};
 
 #[derive(Clone, PartialEq)]
 pub(crate) enum Hovered {
@@ -29,6 +29,7 @@ pub(crate) enum StepChange {
 }
 
 pub(crate) enum NotebookEvent {
+    Saved(Option<String>),
     Steps(StepChange),
     Unlisted(Uuid),
     OpenStep(Uuid),
@@ -51,6 +52,7 @@ pub struct Notebook {
     selected: Option<Uuid>,
     remote: Option<Remote>,
     journal: Journal,
+    saves: async_channel::Sender<()>,
     pub(super) steps: Option<Vec<ShownStep>>,
     pub(super) detail_error: Option<String>,
     pub(super) loaded: bool,
@@ -77,12 +79,38 @@ impl Notebook {
     ) -> Self {
         let mut rows: Vec<Journey> = journal.journeys().cloned().collect();
         rows.sort_unstable_by_key(|j| std::cmp::Reverse((j.started_at, j.id)));
+        let (saves, requests) = async_channel::bounded(1);
+        cx.spawn(async move |view, cx| {
+            let mut failed = false;
+            while let Ok(()) = requests.recv().await {
+                let Ok(Some(save)) = view.read_with(cx, |view, _| view.journal.snapshot()) else {
+                    continue;
+                };
+                let result = cx.background_spawn(async move { save.write() }).await;
+                if !failed && result.is_ok() {
+                    continue;
+                }
+                failed = result.is_err();
+                if view
+                    .update(cx, |_, cx| {
+                        cx.emit(NotebookEvent::Saved(
+                            result.err().map(|e| crate::plain_errors::file_cause(&e)),
+                        ));
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        })
+        .detach();
         Self {
             rows,
             open: false,
             selected: None,
             remote: None,
             journal,
+            saves,
             steps: None,
             detail_error: None,
             loaded: true,
@@ -201,15 +229,16 @@ impl Notebook {
                     .selection
                     .send_replace(if local.is_some() { None } else { id });
             }
-            let sql = composition_sql(cx);
-            self.steps = local.map(|detail| {
-                detail
-                    .steps
-                    .into_iter()
-                    .map(|step| ShownStep::new(step, sql.as_ref()))
-                    .collect()
-            });
+            self.steps = local.map(|detail| self.show_steps(detail.journey.id, detail.steps, cx));
         }
+    }
+
+    fn show_steps(&self, journey: Uuid, steps: Vec<Step>, cx: &App) -> Vec<ShownStep> {
+        let source = self.source_of(journey);
+        steps
+            .into_iter()
+            .map(|step| ShownStep::new(step, source, cx))
+            .collect()
     }
 
     pub(crate) fn record_local(
@@ -219,9 +248,14 @@ impl Notebook {
         cx: &mut Context<Self>,
     ) {
         self.journal.apply(source, event);
+        _ = self.saves.try_send(());
         if let Some(update) = Update::from_event(event.clone()) {
             self.apply(update, cx);
         }
+    }
+
+    pub(crate) fn flush(&self) -> std::io::Result<()> {
+        self.journal.flush()
     }
 
     pub(crate) fn shown_steps(&self) -> Option<&[ShownStep]> {
@@ -367,25 +401,17 @@ impl Notebook {
             Update::Detail(JourneyDetail { journey, steps })
                 if Some(journey.id) == self.selected() =>
             {
+                self.steps = Some(self.show_steps(journey.id, steps, cx));
                 self.put(journey);
-                let sql = composition_sql(cx);
-                self.steps = Some(
-                    steps
-                        .into_iter()
-                        .map(|step| ShownStep::new(step, sql.as_ref()))
-                        .collect(),
-                );
                 self.detail_error = None;
                 self.reveal_step();
             }
             Update::Started(step) if Some(step.journey_id) == self.selected() => {
+                let source = self.source_of(step.journey_id).cloned();
                 if let Some(steps) = &mut self.steps
                     && let Err(ix) = steps.binary_search_by_key(&step.step, |s| s.started.step)
                 {
-                    steps.insert(
-                        ix,
-                        ShownStep::new(Step::from(step), composition_sql(cx).as_ref()),
-                    );
+                    steps.insert(ix, ShownStep::new(Step::from(step), source.as_ref(), cx));
                 }
             }
             Update::Finished(finish) if Some(finish.journey_id) == self.selected() => {
@@ -432,8 +458,4 @@ impl StepChange {
             _ => return None,
         })
     }
-}
-
-fn composition_sql(cx: &App) -> Option<Arc<dyn crate::composition::SqlTools>> {
-    composition(cx).sql.clone()
 }

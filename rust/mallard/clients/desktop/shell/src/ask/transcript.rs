@@ -29,10 +29,7 @@ use crate::{
         Command,
         theme::{Controls as _, tokens},
     },
-    art::{
-        dabble::Dabble,
-        duck::{Duck, DuckArt},
-    },
+    art::dabble::Dabble,
     composition::composition,
     notebook::journeys,
     sources::accounts::Kind,
@@ -113,12 +110,12 @@ impl AskPanel {
         let readiness = ask.readiness.clone();
         let bill = choice.bill().map(|(kind, model)| (kind, model.to_owned()));
         let composition = composition(cx);
-        let external: &'static [AgentChoice] = composition
+        let agents = composition
             .agents
             .as_ref()
-            .map_or(&[], |agents| agents.choices());
-        let custom = composition
-            .agents
+            .filter(|agents| agents.handles(&self.location));
+        let external: &'static [AgentChoice] = agents.map_or(&[], |agents| agents.choices());
+        let custom = agents
             .is_some()
             .then(|| (AgentChoice::Custom(String::new()), None));
         let bills: Vec<_> = composition
@@ -134,7 +131,7 @@ impl AskPanel {
                     account: kind,
                     model,
                 };
-                let status = (!self.has_key(kind)).then(|| match kind {
+                let status = (!self.has_key(kind, cx)).then(|| match kind {
                     Kind::AnthropicApiKey => "Needs an Anthropic API key".to_owned(),
                     Kind::FoundryToken => "Needs a Foundry token".to_owned(),
                 });
@@ -148,6 +145,11 @@ impl AskPanel {
             } => "Bill",
             other => other.label(),
         };
+        let anchor = if self.wide {
+            Anchor::BottomLeft
+        } else {
+            Anchor::TopLeft
+        };
         let picker = Button::new("agent-picker")
             .secondary_button()
             .accessibility_label(picked)
@@ -156,7 +158,7 @@ impl AskPanel {
             .dropdown_caret(true)
             .disabled(ask.busy)
             .tooltip("Choose an agent")
-            .dropdown_menu(move |menu, _, _| {
+            .dropdown_menu_with_anchor(anchor, move |menu, _, _| {
                 let agents = external.iter().map(|agent| {
                     let status = match readiness.get(agent) {
                         Some(Readiness::InstallsOnFirstUse) => {
@@ -203,9 +205,10 @@ impl AskPanel {
             models::picker(
                 kind,
                 current,
-                self.has_key(kind),
+                self.has_key(kind, cx),
                 ask.busy,
                 ask.input.focus_handle(cx),
+                anchor,
                 cx,
             )
         });
@@ -281,7 +284,7 @@ impl AskPanel {
                                         .secondary_button()
                                         .label(match kind {
                                             Kind::AnthropicApiKey => "Replace API key",
-                                            Kind::FoundryToken => "Replace Foundry token",
+                                            Kind::FoundryToken => "Update Foundry token",
                                         })
                                         .on_click(cx.listener(move |this, _, window, cx| {
                                             this.ask_for_key(kind, window, cx)
@@ -323,6 +326,7 @@ impl AskPanel {
             .child(Textarea::new(&ask.input).aria_label("Question").w_full())
             .child(
                 h_flex()
+                    .items_end()
                     .gap_2()
                     .child(
                         h_flex()
@@ -354,7 +358,6 @@ impl AskPanel {
                         )
                     }),
             );
-        let hint = "Your agent can explore the catalog and run queries on this server.";
         let view = cx.entity().downgrade();
         let conversation = (!empty).then(|| {
             div()
@@ -383,21 +386,8 @@ impl AskPanel {
         if self.wide {
             return v_flex()
                 .key_context("Ask")
-                .size_full()
-                .when(empty, |el| {
-                    el.child(
-                        v_flex()
-                            .flex_1()
-                            .items_center()
-                            .justify_center()
-                            .gap_4()
-                            .px_6()
-                            .text_center()
-                            .text_color(theme.text_muted())
-                            .child(DuckArt::new(Duck::Bill, px(200.), false, 0))
-                            .child(hint),
-                    )
-                })
+                .w_full()
+                .when(!empty, |el| el.flex_1().min_h_0())
                 .children(conversation)
                 .child(div().px_6().pt_2().pb_4().child(composer))
                 .into_any_element();
@@ -419,7 +409,7 @@ impl AskPanel {
                         .p_3()
                         .text_sm()
                         .text_color(theme.text_muted())
-                        .child(hint),
+                        .child(self.hint()),
                 )
             })
             .children(conversation)

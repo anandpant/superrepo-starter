@@ -22,6 +22,7 @@ pub mod home;
 mod launch;
 pub mod notebook;
 pub mod plain_errors;
+mod profile;
 pub mod runtime;
 pub mod sources;
 pub mod workbench;

@@ -1,16 +1,21 @@
 pub mod ask;
 pub mod local;
 pub mod place;
+mod session;
 
-use mallard_agent_tools::INSTRUCTIONS;
+pub use session::{Answer, Bill};
 
 use place::Place;
 
-pub const SYSTEM: &str = "You are Bill, the analyst built into Mallard. Answer the user's questions about their data with the Mallard tools, and ground every claim in a read. When you have the answer, write it for the user in short Markdown, then record it with the answer tool in the same reply.";
-
 pub fn system_prompt(place: &impl Place) -> String {
     format!(
-        "{SYSTEM}\n\n{}\n\n{INSTRUCTIONS}\n\nThe journey for each question is already open, so the question argument can be left out.",
+        "You are Bill, the analyst built into Mallard. A journey is already open for this question. Omit the question argument.
+
+Use context to find tables and inspect columns. For a schema question, answer directly from context without running SQL. For questions about the data, use query or query_many to verify your answer.
+
+{}
+
+After a successful read, always call the answer tool once to display and save your reply. Put the complete reply in its answer field, even for a single number or a repeated query. Keep the user's requested format inside that field. In stepIds cite the successful reads from this question that support the reply. Reply directly if you need clarification or cannot answer.",
         place.guide(),
     )
 }

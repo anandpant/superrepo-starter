@@ -4614,13 +4614,19 @@ name = "mallard-bill"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "arrow-array",
+ "arrow-ipc",
  "async-channel",
  "mallard-agent-loop",
  "mallard-agent-tools",
  "mallard-journey",
+ "mallard-model-foundry",
+ "mallard-model-http",
  "mallard-source",
+ "mallard-source-foundry",
  "serde_json",
  "time",
+ "tokio",
  "uuid",
 ]
 
@@ -4632,6 +4638,7 @@ dependencies = [
  "gpui-kit",
  "mallard-agent-loop",
  "mallard-desktop-shell",
+ "mallard-foundry-auth",
  "mallard-model-foundry",
  "mallard-source",
  "mallard-source-foundry",
@@ -4639,7 +4646,7 @@ dependencies = [
 
 [[package]]
 name = "mallard-desktop-shell"
-version = "0.2.15"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "arrow-array",
@@ -4656,6 +4663,7 @@ dependencies = [
  "lsp-types",
  "mallard-agent-loop",
  "mallard-bill",
+ "mallard-foundry-auth",
  "mallard-journey",
  "mallard-model-http",
  "mallard-source",
@@ -4674,7 +4682,7 @@ dependencies = [
 
 [[package]]
 name = "mallard-foundry"
-version = "0.2.15"
+version = "0.3.0"
 dependencies = [
  "arrow-array",
  "arrow-ipc",
@@ -4688,6 +4696,14 @@ dependencies = [
  "mallard-source",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "mallard-foundry-auth"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "url",
 ]
 
 [[package]]
@@ -4707,6 +4723,7 @@ version = "0.1.0"
 dependencies = [
  "mallard-agent-loop",
  "mallard-model-http",
+ "mallard-sse",
  "serde_json",
 ]
 
@@ -4717,9 +4734,11 @@ dependencies = [
  "anyhow",
  "foundry-ai",
  "mallard-agent-loop",
+ "mallard-foundry-auth",
  "mallard-model-anthropic",
  "mallard-model-http",
  "serde_json",
+ "tokio",
  "uuid",
 ]
 
@@ -4730,6 +4749,7 @@ dependencies = [
  "anyhow",
  "fastrand",
  "mallard-agent-loop",
+ "mallard-sse",
  "reqwest",
  "serde_json",
  "tokio",
@@ -4757,13 +4777,19 @@ dependencies = [
  "arrow-buffer",
  "arrow-ipc",
  "arrow-schema",
+ "chrono",
  "futures",
+ "mallard-foundry-auth",
  "mallard-source",
  "reqwest",
  "serde",
  "serde_json",
  "tokio",
 ]
+
+[[package]]
+name = "mallard-sse"
+version = "0.1.0"
 
 [[package]]
 name = "mallard-tools"

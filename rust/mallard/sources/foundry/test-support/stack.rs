@@ -5,15 +5,23 @@ use std::{
     thread,
 };
 
-use arrow_array::{Int64Array, RecordBatch};
+use arrow_array::{ArrayRef, Int64Array, RecordBatch};
 use arrow_ipc::writer::StreamWriter;
-use arrow_schema::{DataType, Field, Schema};
 
 pub const TOKEN: &str = "synthetic-token";
 
 pub type Seen = Arc<Mutex<Vec<String>>>;
 
 pub fn serve(answer: impl Fn(&str) -> (u16, String, Vec<u8>) + Send + 'static) -> (String, Seen) {
+    serve_with_token(move |request, token| {
+        assert_eq!(token, TOKEN);
+        answer(request)
+    })
+}
+
+pub fn serve_with_token(
+    answer: impl Fn(&str, &str) -> (u16, String, Vec<u8>) + Send + 'static,
+) -> (String, Seen) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let seen = Seen::default();
@@ -21,26 +29,34 @@ pub fn serve(answer: impl Fn(&str) -> (u16, String, Vec<u8>) + Send + 'static) -
     thread::spawn(move || {
         for socket in listener.incoming() {
             let mut socket = socket.unwrap();
-            let request = read_request(&mut socket);
+            let (request, token) = read_request(&mut socket);
             log.lock().unwrap().push(request.clone());
-            let (status, kind, body) = answer(&request);
-            write!(
+            let (status, kind, body) = answer(&request, &token);
+            let sent = write!(
                 socket,
                 "HTTP/1.1 {status} X\r\ncontent-type: {kind}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
                 body.len()
             )
-            .unwrap();
-            socket.write_all(&body).unwrap();
+            .and_then(|()| socket.write_all(&body));
+            if let Err(error) = sent {
+                assert!(
+                    matches!(
+                        error.kind(),
+                        io::ErrorKind::BrokenPipe | io::ErrorKind::ConnectionReset
+                    ),
+                    "{error}"
+                );
+            }
         }
     });
     (url, seen)
 }
 
-fn read_request(socket: &mut TcpStream) -> String {
+fn read_request(socket: &mut TcpStream) -> (String, String) {
     let mut reader = io::BufReader::new(socket);
     let mut first = String::new();
     reader.read_line(&mut first).unwrap();
-    let (mut length, mut authorized) = (0, false);
+    let (mut length, mut token) = (0, None);
     loop {
         let mut line = String::new();
         reader.read_line(&mut line).unwrap();
@@ -50,14 +66,13 @@ fn read_request(socket: &mut TcpStream) -> String {
         let (name, value) = line.split_once(':').unwrap();
         match name.to_ascii_lowercase().as_str() {
             "content-length" => length = value.trim().parse().unwrap(),
-            "authorization" => authorized = value.trim() == format!("Bearer {TOKEN}"),
+            "authorization" => token = value.trim().strip_prefix("Bearer ").map(str::to_owned),
             _ => {}
         }
     }
     let mut body = vec![0; length];
     reader.read_exact(&mut body).unwrap();
-    assert!(authorized, "{first}");
-    format!(
+    let request = format!(
         "{} {}",
         first
             .split_whitespace()
@@ -67,21 +82,31 @@ fn read_request(socket: &mut TcpStream) -> String {
         String::from_utf8(body).unwrap()
     )
     .trim()
-    .to_owned()
+    .to_owned();
+    (request, token.expect("missing bearer token"))
 }
 
 pub fn json(status: u16, body: &str) -> (u16, String, Vec<u8>) {
     (status, "application/json".into(), body.as_bytes().to_vec())
 }
 
-pub fn arrow(rows: i64) -> Vec<u8> {
-    let schema = Arc::new(Schema::new(vec![Field::new("n", DataType::Int64, false)]));
-    let mut writer = StreamWriter::try_new(Vec::new(), &schema).unwrap();
-    for start in [0, rows / 2] {
-        let values: Vec<i64> = (start..start + rows / 2).collect();
-        let batch =
-            RecordBatch::try_new(schema.clone(), vec![Arc::new(Int64Array::from(values))]).unwrap();
-        writer.write(&batch).unwrap();
+pub fn arrow<'a, I: IntoIterator<Item = i64>>(
+    columns: impl IntoIterator<Item = (&'a str, I)>,
+) -> Vec<u8> {
+    let batch = RecordBatch::try_from_iter(columns.into_iter().map(|(name, rows)| {
+        (
+            name,
+            Arc::new(Int64Array::from_iter_values(rows)) as ArrayRef,
+        )
+    }))
+    .unwrap();
+    let mut writer = StreamWriter::try_new(Vec::new(), &batch.schema()).unwrap();
+    let split = batch.num_rows().div_ceil(2);
+    writer.write(&batch.slice(0, split)).unwrap();
+    if batch.num_rows() > split {
+        writer
+            .write(&batch.slice(split, batch.num_rows() - split))
+            .unwrap();
     }
     writer.finish().unwrap();
     let mut ipc = writer.into_inner().unwrap();

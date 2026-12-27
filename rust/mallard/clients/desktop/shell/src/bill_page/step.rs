@@ -45,23 +45,30 @@ impl BillPage {
                 let number = step.started.step as usize;
                 el.child(
                     h_flex()
-                        .gap_2p5()
+                        .gap_2()
+                        .flex_none()
                         .px_4()
                         .pt_3()
                         .pb_1()
                         .child(
-                            div()
-                                .text_size(px(15.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(format!("Step {number}")),
+                            h_flex()
+                                .flex_1()
+                                .min_w_0()
+                                .flex_wrap()
+                                .gap_x_2p5()
+                                .child(
+                                    div()
+                                        .text_size(px(15.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(format!("Step {number}")),
+                                )
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .text_color(theme.text_muted())
+                                        .child(journeys::summary(&step.outcome)),
+                                ),
                         )
-                        .child(
-                            div()
-                                .text_sm()
-                                .text_color(theme.text_muted())
-                                .child(journeys::summary(&step.outcome)),
-                        )
-                        .child(div().flex_1())
                         .child(
                             Button::new("bill-open-step")
                                 .quiet_button()
@@ -80,6 +87,16 @@ impl BillPage {
                         .font_family(theme.mono_font())
                         .child(step.shown_sql.clone()),
                 )
+                .when_some(step.cache_hint(), |el, hint| {
+                    el.child(
+                        div()
+                            .px_4()
+                            .pb_2()
+                            .text_sm()
+                            .text_color(theme.text_muted())
+                            .child(crate::notebook::text(hint)),
+                    )
+                })
                 .when_some(step.outcome.error.clone(), |el, error| {
                     el.child(
                         div()

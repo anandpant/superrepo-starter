@@ -267,7 +267,35 @@ impl MallardWindow {
         Ok(())
     }
 
-    pub(super) fn render_tabs(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    pub(super) fn render_tabs(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let run = if self.active_tab().read(cx).is_running() {
+            Command::CancelRun
+                .button("cancel")
+                .secondary_button()
+                .icon(IconName::Square)
+                .accessibility_label("Cancel query")
+                .tooltip(Command::CancelRun.hint())
+        } else {
+            Command::Run
+                .button("run")
+                .primary_button()
+                .icon(IconName::Play)
+                .tooltip(Command::Run.hint_for("Run the selection, or everything"))
+        };
+        let overflow = self.tab_scroll.max_offset().x;
+        if overflow > self.tab_overflow {
+            self.tab_scroll.scroll_to_item(self.active);
+        }
+        let menu_width = window.rem_size() * 1.25;
+        self.tab_overflow = if self.tab_overflow > px(0.) && overflow <= menu_width {
+            px(0.)
+        } else {
+            overflow
+        };
         let tabs = self.tabs.iter().enumerate().map(|(ix, tab)| {
             let tab = tab.read(cx);
             let rename = self.renaming.as_ref().filter(|_| ix == self.active);
@@ -338,15 +366,22 @@ impl MallardWindow {
         TabBar::new("queries")
             .max_width(px(200.))
             .track_scroll(&self.tab_scroll)
-            .menu(self.tab_scroll.max_offset().x > px(0.))
+            .menu(self.tab_overflow > px(0.))
             .selected_index(self.active)
             .children(tabs)
             .suffix(
-                Button::new("new-query")
-                    .quiet_button()
-                    .icon(IconName::Plus)
-                    .tooltip(Command::NewTab.hint())
-                    .on_click(Command::NewTab.on_click()),
+                h_flex()
+                    .gap_1()
+                    .pr_2()
+                    .child(
+                        Button::new("new-query")
+                            .inline_button()
+                            .icon(IconName::Plus)
+                            .accessibility_label(Command::NewTab.control_label())
+                            .tooltip(Command::NewTab.hint())
+                            .on_click(Command::NewTab.on_click()),
+                    )
+                    .child(run.w(px(68.))),
             )
     }
 }

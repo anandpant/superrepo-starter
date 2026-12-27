@@ -9,7 +9,12 @@ description = "Streaming language models through the Foundry LLM proxy."
 anyhow = "1.0.105"
 foundry-ai = { git = "https://github.com/shpitdev/foundry-ai", tag = "foundry-ai-rs@0.2.0" }
 mallard-agent-loop.workspace = true
+mallard-foundry-auth.workspace = true
 mallard-model-anthropic.workspace = true
 mallard-model-http.workspace = true
 serde_json = "1.0.154"
 uuid = { version = "1.29.3", features = ["v4"] }
+
+[dev-dependencies]
+mallard-model-http = { workspace = true, features = ["test-support"] }
+tokio = { version = "1.54.1", features = ["io-util", "macros", "net", "rt", "sync", "test-util", "time"] }

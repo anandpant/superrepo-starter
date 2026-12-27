@@ -106,7 +106,7 @@ impl Chat {
                 .default_value(draft)
                 .auto_grow(2, 6)
                 .submit_on_enter(true)
-                .placeholder(concat!(ask_bill!(), " a question about your data…"))
+                .placeholder("Ask about your data…")
         });
         let cmd = match choice {
             AgentChoice::Custom(cmd) => cmd.as_str(),
@@ -192,6 +192,12 @@ impl Chat {
         }
     }
 
+    pub(super) fn tool_index(&self, id: &str) -> Option<usize> {
+        self.messages.iter().rposition(|m| {
+            matches!(m, Message::Tool { id: key, journey, .. } if key == id && *journey == self.journey)
+        })
+    }
+
     pub(super) fn tool(
         &mut self,
         id: String,
@@ -200,11 +206,7 @@ impl Chat {
         state: Option<ToolState>,
     ) -> usize {
         let found = input.as_ref().map(reads).unwrap_or_default();
-        let known = self
-            .messages
-            .iter()
-            .position(|m| matches!(m, Message::Tool { id: key, .. } if key == &id));
-        if let Some(ix) = known
+        if let Some(ix) = self.tool_index(&id)
             && let Message::Tool {
                 title: name,
                 state: known,
@@ -367,6 +369,8 @@ impl Chat {
         self.updates.take();
         self.stopped();
         self.messages.clear();
+        self.recorded.clear();
+        self.journey = None;
         self.rejection = None;
         self.sync(0, cx);
     }

@@ -1,14 +1,17 @@
-#[path = "../../../sources/foundry/test-support/stack.rs"]
-mod stack;
+#[path = "../../../agent/bill/test-support/foundry.rs"]
+mod fixture;
 
 #[path = "desktop/proxy.rs"]
 mod proxy;
 
+#[path = "desktop/credentials.rs"]
+mod credentials;
+
 use std::time::{Duration, Instant};
 
 use gpui_kit::{
-    AppContext as _, Bounds, Entity, TestAppContext, WindowBounds, WindowHandle, base::Root, px,
-    size, test::TestWindowExt as _,
+    AppContext as _, Bounds, Entity, TestAppContext, WindowBounds, WindowHandle, base::Root,
+    component::table::TableDelegate as _, px, size, test::TestWindowExt as _,
 };
 use mallard_desktop_shell::{
     app::{
@@ -25,7 +28,9 @@ use mallard_desktop_shell::{
 use mallard_source::Location;
 use serde_json::{Value, json};
 
-const SQL: &str = "SELECT n FROM `/Demo/numbers` LIMIT 4";
+use fixture::stack;
+
+const SQL: &str = "SELECT n FROM `/Demo/numbers` WHERE CURRENT_DATE IS NOT NULL LIMIT 4";
 
 fn open(
     composition: Composition,
@@ -63,6 +68,15 @@ fn wait(cx: &mut TestAppContext, seconds: u64, mut ready: impl FnMut(&mut TestAp
         );
         std::thread::sleep(Duration::from_millis(15));
     }
+}
+
+fn press(window: WindowHandle<Root>, key: &str, cx: &mut TestAppContext) {
+    cx.update_window(window.into(), |_, w, cx| {
+        w.render_frame(cx);
+        w.press(key, cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
 }
 
 fn run(
@@ -106,16 +120,26 @@ fn run(
     assert_eq!(composition.connectors.len(), 1);
     let connector = &composition.connectors[0];
     assert_eq!(connector.kind(), "foundry");
-    let action = connector.add().id;
     let (window, view) = open(composition, store, cx);
     cx.update_window(window.into(), |_, w, cx| {
         let app = view.read(cx);
         assert!(app.source(cx).is_none());
         w.render_frame(cx);
-        for id in ["add-server", "open-duckdb-file", "session-error"] {
+        for id in [
+            "add-server",
+            "open-duckdb-file",
+            "back-to-sources",
+            "session-error",
+        ] {
             assert!(w.try_find(id).is_none(), "{id}");
         }
-        w.click(action, cx);
+        let url = w.find("connect-foundry-url").bounds();
+        let token = w.find("connect-foundry-token").bounds();
+        let submit = w.find("connect-foundry-confirm").bounds();
+        assert_eq!(url.size.width, token.size.width);
+        assert!(url.bottom() < token.top());
+        assert!(token.bottom() < submit.top());
+        assert_eq!(submit.right(), token.right());
     })
     .unwrap();
     cx.run_until_parked();
@@ -190,11 +214,54 @@ fn run(
             assert_eq!(rows, [["42"]]);
         } else {
             assert_eq!(rows, [["0"], ["1"], ["2"], ["3"]]);
+            let (status, _) = tab.read(cx).status_line(cx);
+            assert!(
+                status.contains("CURRENT_DATE") && !status.contains(" · cached"),
+                "{status}"
+            );
+            let mallard_desktop_shell::workbench::tab::RunState::Done { took, .. } =
+                tab.read(cx).run_state
+            else {
+                panic!("missing completed query")
+            };
+            assert_eq!(view.read(cx).history[0].took_ms, took.as_millis() as u64);
+            w.render_frame(cx);
+            let search = w.find("catalog-search").bounds();
+            let reload = w.find("reload-catalog").bounds();
+            assert!(reload.left() >= search.right());
+            assert!(reload.right() <= w.find("sidebar").bounds().right());
+            assert!(w.try_find("export-options").is_none());
+            assert!(
+                !gpui_kit::base::test_support::texts(w)
+                    .iter()
+                    .any(|t| t.visible() && matches!(t.text(), "Catalog" | "Summary" | "Summarize"))
+            );
+            let grid = tab.read(cx).table.read(cx).delegate();
+            assert!(grid.column(0, cx).sort.is_none());
         }
-        w.press(keys::ASK, cx);
     })
     .unwrap();
-    cx.run_until_parked();
+    if !live {
+        let source = cx.update(|cx| view.read(cx).source(cx).unwrap());
+        let browser = source.browser().unwrap();
+        mallard_desktop_shell::runtime::handle().block_on(async {
+            let table = browser.resource("/Demo/numbers").await.unwrap();
+            browser.columns(&table).await.unwrap();
+        });
+        assert_eq!(browser.schema_cache().entries, 1);
+        assert_eq!(browser.schema_cache().hits, 0);
+        press(window, keys::INSPECT, cx);
+        press(window, keys::COPY_VALUE, cx);
+        cx.update(|cx| {
+            assert_eq!(tab.read(cx).inspector_text(cx), "0");
+            assert_eq!(
+                cx.read_from_clipboard().unwrap().text().as_deref(),
+                Some("0")
+            );
+        });
+        press(window, "escape", cx);
+    }
+    press(window, keys::ASK, cx);
     if !live {
         cx.update_window(window.into(), |_, w, cx| {
             w.render_frame(cx);
@@ -216,12 +283,7 @@ fn run(
         cx.executor().advance_clock(Duration::from_millis(500));
         cx.run_until_parked();
         for key in ["left", "enter"] {
-            cx.update_window(window.into(), |_, w, cx| {
-                w.render_frame(cx);
-                w.press(key, cx);
-            })
-            .unwrap();
-            cx.run_until_parked();
+            press(window, key, cx);
         }
         cx.update_window(window.into(), |_, w, cx| {
             w.render_frame(cx);
@@ -230,6 +292,8 @@ fn run(
             assert!(!selected.bounds().intersects(&w.find("send-ask").bounds()));
         })
         .unwrap();
+        std::fs::remove_file(&journal).unwrap();
+        std::fs::create_dir(&journal).unwrap();
     }
     cx.update_window(window.into(), |_, w, cx| {
         w.input(
@@ -239,6 +303,19 @@ fn run(
         w.press("enter", cx);
     })
     .unwrap();
+    if !live {
+        wait(cx, timeout, |cx| {
+            cx.update_window(window.into(), |_, w, cx| {
+                w.render_frame(cx);
+                w.try_find("recover-session").is_some()
+            })
+            .unwrap()
+        });
+        std::fs::remove_dir(&journal).unwrap();
+        cx.update_window(window.into(), |_, w, cx| w.click("recover-session", cx))
+            .unwrap();
+        assert!(journal.is_file());
+    }
     wait(cx, timeout, |_| {
         let notebook = Journal::open(Some(journal.clone()));
         let Some(answer) = notebook.journeys().find(|j| j.answer.is_some()) else {
@@ -259,35 +336,73 @@ fn run(
         true
     });
     if !live {
+        wait(cx, timeout, |cx| {
+            cx.update_window(window.into(), |_, w, cx| {
+                w.render_frame(cx);
+                let texts = gpui_kit::base::test_support::texts(w);
+                let visible = |s| texts.iter().any(|t| t.visible() && t.text().contains(s));
+                if !visible("Four rows") || w.try_find("send-ask").is_none() {
+                    return false;
+                }
+                assert!(w.try_find(("tool", 1usize)).is_some());
+                assert!(!visible("Record the answer"));
+                true
+            })
+            .unwrap()
+        });
+        cx.update_window(window.into(), |_, w, cx| {
+            let source = view.read(cx).source(cx).unwrap();
+            assert_eq!(source.browser().unwrap().schema_cache().hits, 1);
+            w.click("nav-bill", cx);
+        })
+        .unwrap();
+        wait(cx, timeout, |cx| {
+            cx.update_window(window.into(), |_, w, cx| {
+                w.render_frame(cx);
+                if w.try_find("bill-open-step").is_none() {
+                    return false;
+                }
+                let texts = gpui_kit::base::test_support::texts(w);
+                assert!(
+                    texts
+                        .iter()
+                        .any(|text| text.visible()
+                            && text.text().contains("CURRENT_DATE may prevent"))
+                );
+                let evidence = w.find("bill-graph").bounds();
+                let query = w.find("bill-step-detail").bounds();
+                assert_eq!(query.top(), evidence.top());
+                assert!(w.try_find("bill-answer").is_none());
+                true
+            })
+            .unwrap()
+        });
         let written: Value = serde_json::from_slice(&std::fs::read(journal).unwrap()).unwrap();
         assert_eq!(written[0]["source"], json!({"lake":"https://lake.example"}));
         assert_eq!(written[0]["journey"]["startedBy"], owner);
     }
 }
 
+fn respond(request: &str) -> (u16, String, Vec<u8>) {
+    if request.starts_with("GET /api/v2/filesystem/spaces") {
+        stack::json(
+            200,
+            r#"{"data":[{"rid":"demo","path":"/Demo","displayName":"Demo"}]}"#,
+        )
+    } else if request.starts_with("GET /api/v2/ontologies") {
+        stack::json(
+            200,
+            r#"{"data":[{"rid":"shop","apiName":"retail","displayName":"Retail"}]}"#,
+        )
+    } else {
+        fixture::numbers(request, SQL)
+    }
+}
+
 #[gpui_kit::test]
 fn a_fresh_window_browses_foundry_renders_arrow_and_reopens_bills_answer(cx: &mut TestAppContext) {
-    let (url, seen) = stack::serve(|request| {
-        if request.starts_with("GET /api/v2/filesystem/spaces") {
-            stack::json(
-                200,
-                r#"{"data":[{"rid":"demo","path":"/Demo","displayName":"Demo"}]}"#,
-            )
-        } else if request.starts_with("GET /api/v2/ontologies") {
-            stack::json(
-                200,
-                r#"{"data":[{"rid":"shop","apiName":"retail","displayName":"Retail"}]}"#,
-            )
-        } else if request.starts_with("POST /api/v2/llm/proxy/") {
-            proxy::respond(request)
-        } else if request.starts_with("POST /api/v2/sqlQueries/execute") && request.contains(SQL) {
-            stack::json(200, r#"{"type":"succeeded","queryId":"numbers"}"#)
-        } else if request.starts_with("GET /api/v2/sqlQueries/numbers/getResults") {
-            (200, "application/octet-stream".into(), stack::arrow(4))
-        } else {
-            stack::json(404, r#"{"errorName":"NotFound"}"#)
-        }
-    });
+    let (url, seen) = stack::serve(respond);
+
     let app = mallard_foundry::composition();
     assert_eq!(app.models.first().unwrap().kind(), Kind::FoundryToken);
     run(app, &url, stack::TOKEN, SQL, false, cx);

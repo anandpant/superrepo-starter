@@ -11,6 +11,9 @@ pub enum AskEvent {
     Journey(Journey),
     Recorded(JourneyEvent),
     Text(String),
+    AnswerRecorded {
+        id: String,
+    },
     Tool {
         id: String,
         title: Option<String>,
@@ -43,10 +46,26 @@ pub enum TurnEnd {
     Other,
 }
 
+impl TurnEnd {
+    pub fn notice(self) -> Option<&'static str> {
+        match self {
+            Self::Done => None,
+            Self::Cancelled => Some("Turn cancelled."),
+            Self::OutputLimit => {
+                Some("The model reached its output limit. Ask for a shorter reply.")
+            }
+            Self::TurnLimit => Some("The agent reached its turn limit."),
+            Self::Refused => Some("The agent declined this request."),
+            Self::Other => Some("The agent stopped."),
+        }
+    }
+}
+
 impl From<Event> for AskEvent {
     fn from(event: Event) -> Self {
         match event {
             Event::Text(text) => Self::Text(text),
+            Event::AnswerRecorded { id } => Self::AnswerRecorded { id },
             Event::ToolStarted { id, title, input } => Self::Tool {
                 id,
                 title: Some(title),
@@ -141,7 +160,8 @@ impl<P: Place> Ask<P> {
     ) -> Result<(), Failure> {
         let tools = Tools::new(self.place.clone(), self.agent.clone(), None);
         let bill = BillTurn {
-            bill: Agent::new(self.model, crate::system_prompt(&self.place), tools),
+            bill: Agent::new(self.model, tools),
+            place: &self.place,
             events,
             cancel,
         };
@@ -159,6 +179,7 @@ impl<P: Place> Ask<P> {
 
 struct BillTurn<'a, P, E> {
     bill: Agent<Tools<P>>,
+    place: &'a P,
     events: &'a Sender<E>,
     cancel: &'a CancellationToken,
 }
@@ -167,15 +188,35 @@ impl<P: Place, E: From<AskEvent> + Send> Turn for BillTurn<'_, P, E> {
     type Error = Failure;
 
     async fn turn(&mut self, journey: Uuid, prompt: String) -> Result<Option<TurnEnd>, Failure> {
-        self.bill.tools().set_journey(journey).await;
         let events = self.events;
-        let mut emit = |event: Event| _ = events.try_send(AskEvent::from(event).into());
-        Ok(match self.bill.run(&prompt, &mut emit, self.cancel).await {
-            Outcome::Finished | Outcome::Replied => Some(TurnEnd::Done),
-            Outcome::Length => Some(TurnEnd::OutputLimit),
-            Outcome::TurnLimit => Some(TurnEnd::TurnLimit),
-            Outcome::Aborted => None,
-            Outcome::Failed(error) => return Err(Failure::Model(error)),
-        })
+        run_turn(
+            &mut self.bill,
+            self.place,
+            journey,
+            &prompt,
+            &mut |event| _ = events.try_send(AskEvent::from(event).into()),
+            self.cancel,
+        )
+        .await
     }
+}
+
+pub(crate) async fn run_turn<P: Place>(
+    bill: &mut Agent<Tools<P>>,
+    place: &P,
+    journey: Uuid,
+    prompt: &str,
+    emit: &mut (dyn FnMut(Event) + Send),
+    cancel: &CancellationToken,
+) -> Result<Option<TurnEnd>, Failure> {
+    bill.tools().set_journey(journey).await;
+    let system = crate::system_prompt(place);
+    let outcome = bill.run(&system, prompt, emit, cancel).await;
+    Ok(match outcome {
+        Outcome::Finished | Outcome::Replied => Some(TurnEnd::Done),
+        Outcome::Length => Some(TurnEnd::OutputLimit),
+        Outcome::TurnLimit => Some(TurnEnd::TurnLimit),
+        Outcome::Aborted => None,
+        Outcome::Failed(error) => return Err(Failure::Model(error)),
+    })
 }

@@ -21,6 +21,7 @@ use crate::{
 pub(crate) struct KeyForm {
     pub(super) kind: Kind,
     pub(super) url: Option<Entity<InputState>>,
+    fixed_stack: bool,
     pub(super) input: Entity<InputState>,
     send_after_save: bool,
     pub(super) saving: Option<Task<()>>,
@@ -28,13 +29,13 @@ pub(crate) struct KeyForm {
 }
 
 #[cfg(target_os = "macos")]
-const KEY_HOME: &str = "Mallard keeps it in your macOS keychain, not in its own files.";
+const KEY_HOME: &str = "Mallard saves it in your macOS keychain.";
 #[cfg(not(target_os = "macos"))]
-const KEY_HOME: &str = "Mallard keeps it in your keyring, not in its own files.";
+const KEY_HOME: &str = "Mallard saves it in your keyring.";
 
 impl AskPanel {
     pub(super) fn load_key(&mut self, kind: Kind, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(account) = self.account(kind) else {
+        let Some(account) = self.account(kind, cx) else {
             self.open_key_form(kind, true, window, cx);
             return;
         };
@@ -76,8 +77,9 @@ impl AskPanel {
         cx: &mut Context<Self>,
     ) {
         self.reveal(false, window, cx);
+        let fixed_stack = self.source_account(kind, cx).is_some();
         let stack = self
-            .account(kind)
+            .account(kind, cx)
             .and_then(|a| a.address().map(str::to_owned));
         let Some(ask) = &mut self.chat else {
             return;
@@ -120,6 +122,7 @@ impl AskPanel {
         ask.key = Some(KeyForm {
             kind,
             url,
+            fixed_stack,
             input,
             send_after_save,
             saving: None,
@@ -170,34 +173,39 @@ impl AskPanel {
                 return;
             }
         };
+        let connection = self.sources.read(cx).location_for(&account, cx);
+        let save =
+            cx.background_spawn(composition(cx).save_key(&account, secret, connection.as_ref()));
         form.saving = Some(cx.spawn_in(window, async move |this, cx| {
-            let saved = account.clone();
-            let stored = cx
-                .background_spawn(async move { saved.store(&secret) })
-                .await;
+            let stored = save.await;
             _ = this.update_in(cx, |this, window, cx| {
                 let current = this.uses(kind);
-                let Some(ask) = &mut this.chat else {
-                    return;
-                };
                 match stored {
-                    Ok(secret) => {
-                        if current {
-                            ask.stop(cx);
+                    Ok((secret, source)) => {
+                        this.set_account(account.clone(), cx);
+                        if let Some(source) = source {
+                            let location = source.location();
+                            if location == this.location {
+                                this.source = Some(source.clone());
+                            }
+                            cx.emit(AskPanelEvent::Credentials(location, Some(source)));
                         }
+                        let Some(ask) = &mut this.chat else {
+                            return;
+                        };
                         ask.key = None;
                         ask.notice = None;
-                        ask.secrets.insert(account.clone(), secret);
+                        ask.secrets.insert(account, secret);
                         let waiting = !ask.input.read(cx).value().trim().is_empty();
                         ask.input.focus_handle(cx).focus(window, cx);
-                        this.accounts.retain(|a| a.kind() != kind);
-                        this.accounts.push(account);
-                        cx.emit(AskPanelEvent::Changed);
                         if send_after_save && waiting && current {
                             this.send_question(window, cx);
                         }
                     }
                     Err(err) => {
+                        let Some(ask) = &mut this.chat else {
+                            return;
+                        };
                         if let Some(form) = &mut ask.key {
                             form.saving = None;
                         }
@@ -211,23 +219,20 @@ impl AskPanel {
     }
 
     pub(crate) fn remove_key(&mut self, kind: Kind, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(account) = self.account(kind) else {
+        let Some(account) = self.account(kind, cx) else {
             return;
         };
-        let current = self.uses(kind);
-        if let Some(ask) = &mut self.chat {
-            ask.secrets.remove(&account);
-            if current {
-                ask.stop(cx);
-            }
-        }
         cx.spawn_in(window, async move |this, cx| {
             let saved = account.clone();
             let removed = cx.background_spawn(async move { saved.remove() }).await;
             _ = this.update_in(cx, |this, window, cx| {
                 let notice = match removed {
                     Ok(()) => {
+                        this.forget_key(&account, cx);
                         this.accounts.retain(|a| *a != account);
+                        if let Some(location) = this.sources.read(cx).location_for(&account, cx) {
+                            cx.emit(AskPanelEvent::Credentials(location, None));
+                        }
                         cx.emit(AskPanelEvent::Changed);
                         format!("Removed the {}.", kind.label())
                     }
@@ -262,6 +267,7 @@ impl AskPanel {
                     Input::new(url)
                         .id("foundry-url")
                         .aria_label("Foundry stack URL")
+                        .disabled(form.fixed_stack || saving)
                         .small(),
                 )
             })
@@ -270,19 +276,14 @@ impl AskPanel {
                 Input::new(&form.input)
                     .id("api-key")
                     .aria_label(label)
+                    .disabled(saving)
                     .small(),
             )
             .child(field(KEY_HOME))
             .child(
                 h_flex()
+                    .justify_end()
                     .gap_2()
-                    .child(
-                        Button::new("save-api-key")
-                            .primary_button()
-                            .label(if saving { "Saving…" } else { "Save" })
-                            .disabled(saving || empty)
-                            .on_click(cx.listener(|this, _, window, cx| this.save_key(window, cx))),
-                    )
                     .child(
                         Button::new("cancel-api-key")
                             .secondary_button()
@@ -291,6 +292,18 @@ impl AskPanel {
                             .on_click(
                                 cx.listener(|this, _, window, cx| this.close_key_form(window, cx)),
                             ),
+                    )
+                    .child(
+                        Button::new("save-api-key")
+                            .primary_button()
+                            .label(if form.fixed_stack {
+                                "Update token"
+                            } else {
+                                "Save"
+                            })
+                            .loading(saving)
+                            .disabled(saving || empty)
+                            .on_click(cx.listener(|this, _, window, cx| this.save_key(window, cx))),
                     ),
             )
     }

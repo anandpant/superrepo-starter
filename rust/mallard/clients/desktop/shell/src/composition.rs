@@ -41,6 +41,10 @@ impl Composition {
         self.connectors.iter().find(|c| c.kind() == kind)
     }
 
+    pub fn cache_hint(&self, location: &Location, sql: &str) -> Option<String> {
+        self.connector(location.kind())?.cache_hint(sql)
+    }
+
     pub fn knows(&self, location: &Location) -> bool {
         self.connector(location.kind()).is_some()
     }
@@ -54,6 +58,32 @@ impl Composition {
 
     pub fn model(&self, kind: Kind) -> Option<&Rc<dyn ModelProvider>> {
         self.models.iter().find(|m| m.kind() == kind)
+    }
+
+    pub(crate) fn account(&self, location: &Location) -> Option<Account> {
+        self.connector(location.kind())?.account(location.address())
+    }
+
+    pub(crate) fn save_key(
+        &self,
+        account: &Account,
+        value: String,
+        connection: Option<&Location>,
+    ) -> impl Future<Output = Result<(Secret, Option<SourceRef>)>> + Send + 'static {
+        let secret = Secret::new(value.trim());
+        let source = connection.and_then(|location| {
+            self.connector(location.kind())
+                .map(|connector| connector.open(location.address(), Some(&secret)))
+        });
+        let account = account.clone();
+        crate::runtime::enter(async move {
+            let source = source.transpose()?;
+            if let Some(source) = &source {
+                source.check().await?;
+            }
+            let saved = account.store(secret.expose())?;
+            Ok((saved, source))
+        })
     }
 
     pub fn open(&self, location: &Location) -> Result<SourceRef, String> {
@@ -163,6 +193,10 @@ pub trait Connector: 'static {
 
     fn account(&self, address: &str) -> Option<Account> {
         let _ = address;
+        None
+    }
+
+    fn cache_hint(&self, _sql: &str) -> Option<String> {
         None
     }
 

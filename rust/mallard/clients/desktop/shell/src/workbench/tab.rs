@@ -246,6 +246,10 @@ impl QueryTab {
     ) {
         if self.location != location {
             self.clear_result(cx);
+        } else if matches!(&self.run_state, RunState::Failed(problem) if problem.command == Command::UpdateToken)
+        {
+            self.run_state = RunState::Idle;
+            cx.notify();
         }
         self.location = location;
         self.source = source;

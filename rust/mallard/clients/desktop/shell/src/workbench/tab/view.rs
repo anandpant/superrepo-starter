@@ -1,4 +1,5 @@
 use super::*;
+use crate::app::layout::{GRID_MIN_WIDTH, INSPECTOR_MIN_WIDTH};
 
 impl Render for QueryTab {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -116,7 +117,7 @@ impl Render for QueryTab {
                 .with_state(&self.inspector_layout)
                 .child(
                     resizable_panel()
-                        .size_range(crate::app::layout::GRID_MIN_WIDTH..Pixels::MAX)
+                        .size_range(GRID_MIN_WIDTH..Pixels::MAX)
                         .child(grid),
                 )
                 .child(
@@ -124,9 +125,8 @@ impl Render for QueryTab {
                         .size(px(380.))
                         .fixed()
                         .size_range(
-                            px(220.)
-                                ..(width - crate::app::layout::GRID_MIN_WIDTH)
-                                    .clamp(px(220.), px(900.)),
+                            INSPECTOR_MIN_WIDTH
+                                ..(width - GRID_MIN_WIDTH).clamp(INSPECTOR_MIN_WIDTH, px(900.)),
                         )
                         .child(inspector),
                 )

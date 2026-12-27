@@ -1,5 +1,11 @@
 use serde::Serialize;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SchemaCache {
+    pub entries: usize,
+    pub hits: usize,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum EntryKind {

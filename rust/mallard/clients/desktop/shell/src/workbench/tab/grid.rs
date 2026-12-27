@@ -75,13 +75,15 @@ impl QueryTab {
         match result.row_json(row) {
             Ok(text) => cx.write_to_clipboard(ClipboardItem::new_string(text)),
             Err(e) => grid.update(cx, |grid, cx| {
-                let message = format!(
-                    "Couldn’t copy this row as JSON. Inspect a cell or export the result. {e}"
-                );
+                let (label, command) = if grid.delegate().stored().is_some() {
+                    ("Save CSV as…", Command::SaveAs(Export::Csv))
+                } else {
+                    ("Inspect cell", Command::Inspect)
+                };
                 grid.delegate_mut().notice = Some(Problem::new(
-                    message,
-                    "Save CSV as…",
-                    Command::SaveAs(Export::Csv),
+                    format!("Couldn’t copy this row as JSON. {e}"),
+                    label,
+                    command,
                 ));
                 cx.notify();
             }),

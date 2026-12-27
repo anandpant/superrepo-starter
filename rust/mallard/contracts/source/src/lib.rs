@@ -25,7 +25,7 @@ pub trait Source: Send + Sync + 'static {
 
     fn dialect(&self) -> Dialect;
 
-    fn guide(&self) -> &'static str;
+    fn guide(&self) -> String;
 
     fn check(&self) -> BoxFuture<'_, Result<()>>;
 
@@ -39,6 +39,10 @@ pub trait Source: Send + Sync + 'static {
 }
 
 pub trait Browse: Send + Sync {
+    fn clear_cache(&self);
+
+    fn schema_cache(&self) -> browse::SchemaCache;
+
     fn roots(&self) -> Vec<Entry>;
 
     fn children<'a>(

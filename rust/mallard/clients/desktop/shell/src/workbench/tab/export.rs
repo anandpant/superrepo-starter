@@ -179,7 +179,7 @@ impl QueryTab {
     }
 
     pub(super) fn render_result_bar(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        self.table.read(cx).delegate().result.as_ref()?;
+        self.table.read(cx).delegate().stored()?;
         let theme = tokens(cx);
         let note = self
             .export_note
@@ -209,58 +209,56 @@ impl QueryTab {
                     })
             });
         const VIEWS: [ResultView; 2] = [ResultView::Rows, ResultView::Summary];
-        let export = |format, id: &'static str, name: &str| {
-            let hint = match &self.export_dir {
-                Some(dir) => format!("Save a new {name} file in {}", dir.display()),
-                None => format!("Choose where to save the {name} file"),
-            };
-            let command = Command::ExportRows(format);
-            let hint = command.hint_for(&hint);
-            command.button(id).quiet_button().tooltip(hint)
-        };
+        let views = TabBar::new("result-view")
+            .view_tabs(cx)
+            .selected_index(
+                VIEWS
+                    .iter()
+                    .position(|view| *view == self.view)
+                    .unwrap_or(0),
+            )
+            .on_click(|ix, window, cx| {
+                window.dispatch_action(Box::new(Command::View(VIEWS[*ix])), cx);
+            })
+            .children(VIEWS.map(|view| Tab::new().label(Command::View(view).control_label())));
+        let actions = Button::new("export-options")
+            .inline_button()
+            .icon(gpui_kit::assets::IconName::Download)
+            .label("Export")
+            .dropdown_caret(true)
+            .when_some(self.export_dir.as_ref(), |button, folder| {
+                button.tooltip(format!("Quick exports go to {}", folder.display()))
+            })
+            .dropdown_menu_with_anchor(gpui_kit::Anchor::TopRight, |mut menu, _, _| {
+                for format in [Export::Csv, Export::Parquet] {
+                    let action = Command::ExportRows(format);
+                    menu = menu.menu(action.control_label(), Box::new(action));
+                }
+                menu = menu.separator();
+                for format in [Export::Csv, Export::Parquet] {
+                    let action = Command::SaveAs(format);
+                    menu = menu.menu(action.control_label(), Box::new(action));
+                }
+                menu
+            });
         Some(
-            h_flex()
-                .px_3()
+            v_flex()
+                .flex_none()
+                .px_2()
                 .py_1p5()
-                .gap_3()
+                .gap_1p5()
                 .bg(theme.panel())
                 .border_b_1()
                 .border_color(theme.border())
                 .child(
-                    TabBar::new("result-view")
-                        .view_tabs(cx)
-                        .selected_index(
-                            VIEWS
-                                .iter()
-                                .position(|view| *view == self.view)
-                                .unwrap_or(0),
-                        )
-                        .on_click(|ix, window, cx| {
-                            window.dispatch_action(Box::new(Command::View(VIEWS[*ix])), cx);
-                        })
-                        .children(
-                            VIEWS.map(|view| Tab::new().label(Command::View(view).control_label())),
-                        ),
+                    h_flex()
+                        .justify_between()
+                        .flex_wrap()
+                        .gap_1p5()
+                        .child(views)
+                        .child(actions),
                 )
-                .child(div().flex_1())
                 .children(note)
-                .child(export(Export::Csv, "export-csv", "CSV"))
-                .child(export(Export::Parquet, "export-parquet", "Parquet"))
-                .child(
-                    Button::new("export-options")
-                        .quiet_button()
-                        .icon(IconName::Ellipsis)
-                        .accessibility_label("Export options")
-                        .tooltip("Choose where to save")
-                        .dropdown_menu(|menu, _, _| {
-                            [Export::Csv, Export::Parquet]
-                                .into_iter()
-                                .fold(menu, |menu, format| {
-                                    let command = Command::SaveAs(format);
-                                    menu.menu(command.control_label(), Box::new(command))
-                                })
-                        }),
-                )
                 .into_any_element(),
         )
     }

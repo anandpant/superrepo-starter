@@ -7,8 +7,10 @@ type Fill = Box<dyn FnOnce(&mut Catalog) + Send>;
 
 impl MallardWindow {
     pub fn load_catalog(&mut self, cx: &mut Context<Self>) {
+        self.cancel_lookup();
         let location = self.location(cx);
         let Some(source) = self.source(cx) else {
+            self.catalog_task = Task::ready(());
             self.catalog = CatalogState::Failed(
                 format!("Connect {} to browse it.", composition(cx).name(&location)).into(),
             );
@@ -49,6 +51,9 @@ impl MallardWindow {
                         });
                         if this.shown == location {
                             this.show_catalog(catalog, false, cx);
+                            if this.search.active() {
+                                this.lookup_path(cx);
+                            }
                         }
                     }
                     Err(e) if this.shown == location => {
@@ -229,15 +234,25 @@ impl MallardWindow {
                     .into_any_element();
             }
             CatalogState::Failed(why) => {
+                let reconnect =
+                    self.source(cx).is_none() && composition(cx).account(&self.shown).is_some();
                 return crate::app::feedback::problem("catalog-error", why.clone(), cx)
                     .child(
                         h_flex()
                             .gap_1()
-                            .child(crate::app::feedback::action(
-                                "retry-catalog",
-                                "Retry catalog",
-                                Command::Reload,
-                            ))
+                            .child(if reconnect {
+                                crate::app::feedback::action(
+                                    "catalog-token",
+                                    "Update token",
+                                    Command::UpdateToken,
+                                )
+                            } else {
+                                crate::app::feedback::action(
+                                    "retry-catalog",
+                                    "Retry catalog",
+                                    Command::Reload,
+                                )
+                            })
                             .child(crate::app::feedback::action(
                                 "catalog-source",
                                 "Choose source",
@@ -339,12 +354,14 @@ impl MallardWindow {
             .into_any_element()
     }
 
-    pub(super) fn render_table_actions(
+    fn render_table_actions(
         &self,
+        width: Pixels,
         window: &Window,
         cx: &Context<Self>,
     ) -> impl IntoElement {
         use gpui_kit::component::Disableable as _;
+        let compact = width < SIDEBAR_WIDTH && self.table_actions_here().next().is_some();
         let disabled_reason = match self.catalog {
             CatalogState::Loading => Some("Waiting for the catalog to load"),
             CatalogState::Failed(_) => Some("Reload the catalog to use table actions"),
@@ -362,7 +379,8 @@ impl MallardWindow {
             let id = cmd.control_label();
             cmd.button(id)
                 .toolbar_button()
-                .icon(icon)
+                .when(!compact, |btn| btn.icon(icon))
+                .when(compact, |btn| btn.px_0p5().flex_grow(1.))
                 .disabled(disabled_reason.is_some())
                 .tooltip(disabled_reason.unwrap_or(hint))
         };
@@ -372,6 +390,7 @@ impl MallardWindow {
             .px_2()
             .pb_2()
             .gap_1()
+            .when(compact, |row| row.gap_0p5().px_1p5())
             .flex_wrap()
             .child(button(
                 Command::Preview,
@@ -379,14 +398,12 @@ impl MallardWindow {
                 "Preview the first 100 rows",
                 None,
             ))
-            .when(self.reads_duckdb(cx), |actions| {
-                actions.child(button(
-                    Command::Summarize,
-                    IconName::ChartPie,
-                    "Summarize the table’s columns",
-                    None,
-                ))
-            })
+            .child(button(
+                Command::Summarize,
+                IconName::ChartPie,
+                "Summarize the table’s columns",
+                None,
+            ))
             .children(self.table_actions_here().map(|action| {
                 button(
                     Command::TableAction(action.id),
@@ -399,6 +416,7 @@ impl MallardWindow {
 
     pub(super) fn render_sidebar(
         &self,
+        width: Pixels,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
@@ -428,7 +446,7 @@ impl MallardWindow {
                 linear_color_stop(theme.sidebar(), 0.),
                 linear_color_stop(theme.panel(), 1.),
             ))
-            .child(
+            .children(has_saved.then(|| {
                 h_flex().px_2().pt_2().pb_1().child(
                     TabBar::new("sidebar-tabs")
                         .sidebar_tabs(cx)
@@ -445,14 +463,13 @@ impl MallardWindow {
                         .child(Tab::new().label("Catalog").tooltip(|window, cx| {
                             Tooltip::new(Command::SearchCatalog.hint()).build(window, cx)
                         }))
-                        .when(has_saved, |bar| {
-                            bar.child(Tab::new().label("Saved queries"))
-                        }),
-                ),
-            )
+                        .child(Tab::new().label("Saved queries")),
+                )
+            }))
             .children((self.sidebar == Sidebar::Catalog).then(|| self.render_catalog_field(cx)))
             .children(
-                (self.sidebar == Sidebar::Catalog).then(|| self.render_table_actions(window, cx)),
+                (self.sidebar == Sidebar::Catalog && self.reads_duckdb(cx))
+                    .then(|| self.render_table_actions(width, window, cx)),
             )
             .child(div().flex_1().min_h_0().child(content))
             .children(footer)

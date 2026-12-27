@@ -50,6 +50,7 @@ pub enum Command {
     SwitchSource(Location),
     RemoveSource(Location),
     SaveSource,
+    UpdateToken,
     Feature(&'static str),
     TableAction(&'static str),
     OpenSql(SharedString),
@@ -145,7 +146,7 @@ pub(super) const PALETTE_COMMANDS: &[Definition] = &[
     action(SaveAs(Export::Csv), "Save CSV as…"),
     action(SaveAs(Export::Parquet), "Save Parquet as…"),
     action(CancelRun, "Cancel query")
-        .short("Cancel")
+        .short("Stop")
         .key(keys::CANCEL),
     action(NewTab, "New tab").key(keys::NEW_QUERY),
     action(OpenFiles, "Open SQL files…").key(keys::OPEN_QUERY),
@@ -179,7 +180,7 @@ pub(super) const PALETTE_COMMANDS: &[Definition] = &[
         "Replace Anthropic API key…",
     ),
     action(RemoveKey(Kind::AnthropicApiKey), "Remove Anthropic API key"),
-    action(ReplaceKey(Kind::FoundryToken), "Replace Foundry token…"),
+    action(ReplaceKey(Kind::FoundryToken), "Update Foundry token…"),
     action(RemoveKey(Kind::FoundryToken), "Remove Foundry token"),
     action(SearchCatalog, "Search catalog").key(keys::SEARCH_CATALOG),
     action(ShowSidebar(Sidebar::Catalog), "Show catalog"),
@@ -241,7 +242,7 @@ impl SessionIssue {
         const DISCARD: Definition = action(DiscardSession, "Close without saving");
         let primary = match self {
             Self::Restore => DISMISS,
-            Self::Save | Self::Close => RETRY,
+            Self::Save | Self::Notebook | Self::Close => RETRY,
             Self::PausedClose => KEEP,
         };
         let discard = matches!(self, Self::Close | Self::PausedClose).then_some(DISCARD);
@@ -394,17 +395,15 @@ impl MallardWindow {
         let comp = composition(cx);
         match command {
             ReplaceKey(kind) | RemoveKey(kind) => comp.model(*kind).is_some(),
-            SaveAs(_)
-            | ExportRows(_)
-            | Sort(_)
-            | View(ResultView::Summary)
-            | RetrySort(..)
-            | RetrySummary => comp.engine.is_some(),
+            SaveAs(_) | ExportRows(_) | Sort(_) | View(_) | RetrySort(..) | RetrySummary => {
+                comp.engine.is_some()
+            }
             ShowPage(Page::Feature(id)) => self.features.iter().any(|f| f.page_available(id, cx)),
             Feature(id) => self
                 .features
                 .iter()
                 .any(|f| f.command_enabled(id, self, cx)),
+            ShowSidebar(Sidebar::SavedQueries) => !self.saved_queries.is_empty(),
             TableAction(id) => self.table_action(id).is_some(),
             _ => true,
         }
@@ -434,7 +433,7 @@ impl MallardWindow {
             }
             SendAsk => self.ask.read(cx).can_send(cx),
             CancelAsk => self.ask.read(cx).is_busy(),
-            RemoveKey(kind) => self.ask.read(cx).has_key(*kind),
+            RemoveKey(kind) => self.ask.read(cx).has_key(*kind, cx),
             Run => tab().is_some_and(|tab| !tab.is_running()),
             RunLast => !self.history.is_empty(),
             OtherSource => tab().is_some() && self.source_picker.read(cx).other_source().is_some(),
@@ -578,9 +577,21 @@ impl MallardWindow {
             ChooseAgent(choice) => self
                 .ask
                 .update(cx, |ask, cx| ask.choose_agent(choice.clone(), window, cx)),
-            ReplaceKey(kind) => self
-                .ask
-                .update(cx, |ask, cx| ask.ask_for_key(*kind, window, cx)),
+            ReplaceKey(kind) => {
+                let location = self.location(cx);
+                if self.page == Page::Explore
+                    && self.ask_panel != Some(AskView::Ask)
+                    && composition(cx)
+                        .account(&location)
+                        .is_some_and(|a| a.kind() == *kind)
+                {
+                    self.source_picker
+                        .update(cx, |picker, cx| picker.update_token(&location, window, cx));
+                } else {
+                    self.ask
+                        .update(cx, |ask, cx| ask.ask_for_key(*kind, window, cx));
+                }
+            }
             RemoveKey(kind) => self
                 .ask
                 .update(cx, |ask, cx| ask.remove_key(*kind, window, cx)),
@@ -685,6 +696,11 @@ impl MallardWindow {
                 let kind = *kind;
                 self.source_picker
                     .update(cx, |picker, cx| picker.start(kind, window, cx))
+            }
+            UpdateToken => {
+                let location = self.location(cx);
+                self.source_picker
+                    .update(cx, |picker, cx| picker.update_token(&location, window, cx));
             }
             SaveSource => self
                 .source_picker

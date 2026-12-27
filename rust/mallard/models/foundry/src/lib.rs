@@ -2,7 +2,7 @@ mod chat;
 mod google;
 mod responses;
 
-use std::cmp::Reverse;
+use std::{cmp::Reverse, time::Duration};
 
 use anyhow::{Context as _, Result, bail};
 use foundry_ai::{FoundryConfig, Route, SessionId};
@@ -11,7 +11,7 @@ use mallard_agent_loop::{
     model::{AssistantMessage, Block, Request, Response, StopReason},
 };
 use mallard_model_anthropic::Anthropic;
-use mallard_model_http::{Client, response_error};
+use mallard_model_http::{Client, DEFAULT_READ_TIMEOUT, response_error};
 use serde_json::{Value, json};
 
 pub use foundry_ai::{Lifecycle, Provider};
@@ -26,7 +26,10 @@ pub fn models() -> Vec<&'static foundry_ai::Model> {
 }
 
 pub fn connect(stack: &str, token: Secret, model: &str) -> Result<ModelRef> {
-    let foundry = FoundryConfig::new(stack, token.expose())?;
+    let foundry = FoundryConfig::new(
+        mallard_foundry_auth::stack_url(stack)?,
+        mallard_foundry_auth::token(token.expose())?,
+    )?;
     let model = foundry_ai::model(model).with_context(|| {
         format!("Foundry’s catalog doesn’t list {model}. Choose another model.")
     })?;
@@ -37,6 +40,11 @@ pub fn connect(stack: &str, token: Secret, model: &str) -> Result<ModelRef> {
         "authorization",
         &foundry.authorization(),
         foundry.headers().into_iter().chain([session.header()]),
+        if model.id == google::NEON {
+            Duration::from_secs(360)
+        } else {
+            DEFAULT_READ_TIMEOUT
+        },
     )?;
     let api = match model.route {
         Route::AnthropicMessages => return Ok(Box::new(Anthropic::new(client, model.rid))),
@@ -78,7 +86,7 @@ impl Model for Proxy {
             }
             Api::Chat => {
                 let post = client.post("chat/completions", &chat::body(rid, request));
-                Box::pin(client.stream(post, chat::Chat::default(), on_text, cancel))
+                Box::pin(client.stream(post, chat::Chat::new(self.model.provider), on_text, cancel))
             }
             Api::Google => {
                 let path = format!("models/{rid}:streamGenerateContent?alt=sse");

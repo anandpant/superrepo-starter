@@ -2,9 +2,17 @@
 
 Mallard Foundry is a desktop SQL client for macOS and Linux. Browse the datasets and ontology objects your Foundry account can access, query them with Spark SQL, and inspect or copy the results. Bill can run read-only queries and cite them in an answer. The notebook saves those answers and steps locally.
 
-## Run from source
+## Build the desktop app
 
-Run the commands below from this directory. [Rustup](https://rustup.rs/) reads the pinned toolchain. On macOS, install the Xcode Command Line Tools. On Linux, the installer checks the desktop libraries and lists missing packages. Saving tokens on Linux requires `secret-tool` and a Secret Service keyring.
+You can copy this directory to an empty folder and build it there. Run the commands below from the folder containing `Cargo.toml`. [Rustup](https://rustup.rs/) selects the pinned toolchain. Cargo fetches public dependencies from crates.io and GitHub. The build needs no Foundry credentials, CLI, Node.js or local ontology.
+
+On macOS, install the Xcode Command Line Tools. On Linux, the [installer](clients/desktop/install.sh) checks for desktop libraries and lists missing packages. Saving tokens on Linux requires `secret-tool` and a Secret Service keyring.
+
+```sh
+cargo build --release --locked -p mallard-foundry
+```
+
+## Connect to Foundry
 
 ```sh
 cargo run --release --locked -p mallard-foundry
@@ -17,6 +25,16 @@ cargo run --release --locked -p mallard-foundry
 The desktop client talks to a real Foundry stack. The web app’s local seed data stays separate. Mallard Foundry shares a local profile with other Mallard builds. Close one before opening another.
 
 Bill defaults to Gemini 4 Neon with extra-high reasoning (`XHIGH`). Choose a provider and model in the Ask panel to switch. Switching starts a new conversation. Model access depends on your Foundry account.
+
+## Try Bill without the desktop
+
+This example uses a simulated Foundry stack and model. It reads four rows, then asks Bill to repeat the query and cite the result. It builds without desktop libraries or credentials.
+
+```sh
+cargo run --locked -p mallard-bill --example foundry
+```
+
+See [Bill’s integration guide](agent/bill/README.md) to use a live model, query your own dataset or embed Bill in another Rust app.
 
 ## Install or package
 

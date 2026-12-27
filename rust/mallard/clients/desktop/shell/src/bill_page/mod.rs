@@ -4,13 +4,18 @@ mod step;
 
 use gpui_kit::{
     component::{h_flex, v_flex},
+    prelude::FluentBuilder as _,
     *,
 };
+use mallard_journey::Journey;
 use uuid::Uuid;
 
-use crate::{app::theme::tokens, ask::AskPanel, notebook::Notebook};
-
-const QUESTIONS_WIDTH: Pixels = px(240.);
+use crate::{
+    app::theme::tokens,
+    art::duck::{Duck, DuckArt},
+    ask::{AskPanel, answer},
+    notebook::Notebook,
+};
 
 pub(crate) enum BillPageEvent {
     OpenStep(Uuid),
@@ -23,6 +28,7 @@ pub struct BillPage {
     notebook: Entity<Notebook>,
     step: Option<Uuid>,
     visible: bool,
+    composing: bool,
     _observing: [Subscription; 2],
 }
 
@@ -44,6 +50,7 @@ impl BillPage {
             notebook,
             step: None,
             visible: false,
+            composing: false,
         }
     }
 
@@ -54,7 +61,7 @@ impl BillPage {
 
     fn select_latest(&mut self, cx: &mut Context<Self>) {
         let notebook = self.notebook.read(cx);
-        if !self.visible || notebook.selected().is_some() {
+        if !self.visible || self.composing || notebook.selected().is_some() {
             return;
         }
         if let Some(latest) = notebook.rows.first().map(|j| j.id) {
@@ -64,6 +71,7 @@ impl BillPage {
     }
 
     pub(crate) fn follow_live(&mut self, cx: &mut Context<Self>) {
+        self.composing = false;
         self.step = None;
         cx.notify();
     }
@@ -74,6 +82,7 @@ impl BillPage {
     }
 
     fn pick(&mut self, journey: Uuid, cx: &mut Context<Self>) {
+        self.composing = false;
         if self.notebook.read(cx).selected() != Some(journey) {
             self.step = None;
         }
@@ -92,15 +101,65 @@ impl BillPage {
             ask.close(cx);
             ask.open(window, cx);
         });
-        self.follow_live(cx);
+        self.composing = true;
+        self.step = None;
+        self.notebook
+            .update(cx, |notebook, cx| notebook.select(None, cx));
+        cx.notify();
+    }
+
+    fn render_saved(&self, journey: Option<&Journey>, cx: &App) -> AnyElement {
+        let theme = tokens(cx);
+        let Some(journey) = journey else {
+            return v_flex()
+                .flex_1()
+                .min_h_0()
+                .items_center()
+                .justify_center()
+                .gap_4()
+                .px_6()
+                .text_center()
+                .text_color(theme.text_muted())
+                .child(DuckArt::new(Duck::Bill, px(180.), false, 0))
+                .child(self.ask.read(cx).hint())
+                .into_any_element();
+        };
+        v_flex()
+            .id("bill-saved")
+            .test_support()
+            .flex_1()
+            .min_h_0()
+            .child(
+                v_flex()
+                    .id(journey.id)
+                    .size_full()
+                    .overflow_y_scroll()
+                    .gap_4()
+                    .p_6()
+                    .child(
+                        div()
+                            .text_lg()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(theme.text())
+                            .child(crate::notebook::text(journey.question.clone())),
+                    )
+                    .when_some(journey.answer.clone(), |el, text| {
+                        el.child(answer::answer("bill-past-answer-text", text))
+                    }),
+            )
+            .into_any_element()
     }
 }
 
 impl Render for BillPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = tokens(cx);
-        let rest = window.viewport_size().width - QUESTIONS_WIDTH;
-        let chat_width = (rest * 0.5).clamp(px(440.), px(760.));
+        let width = window.viewport_size().width;
+        let questions_width = (width * 0.2).min(px(240.));
+        let rest = width - questions_width;
+        let notebook = self.notebook.read(cx);
+        let journey = notebook.selected().and_then(|id| notebook.journey(id));
+        let chat_width = if journey.is_some() { rest * 0.5 } else { rest }.min(px(760.));
         let graph_width = rest - chat_width;
         h_flex()
             .id("bill-page")
@@ -109,7 +168,7 @@ impl Render for BillPage {
             .items_stretch()
             .child(
                 div()
-                    .w(QUESTIONS_WIDTH)
+                    .w(questions_width)
                     .flex_none()
                     .border_r_1()
                     .border_color(theme.border())
@@ -120,19 +179,26 @@ impl Render for BillPage {
                     .w(chat_width)
                     .flex_none()
                     .min_h_0()
-                    .border_r_1()
-                    .border_color(theme.border())
+                    .when(journey.is_none(), |el| el.mx_auto())
+                    .when(journey.is_some(), |el| {
+                        el.border_r_1().border_color(theme.border())
+                    })
+                    .when(!self.ask.read(cx).has_messages(), |el| {
+                        el.child(self.render_saved(journey, cx))
+                    })
                     .child(self.ask.clone()),
             )
-            .child(
-                v_flex()
-                    .id("bill-graph")
-                    .test_support()
-                    .flex_1()
-                    .min_w_0()
-                    .min_h_0()
-                    .bg(theme.sidebar())
-                    .child(self.render_graph(graph_width, cx)),
-            )
+            .when_some(journey, |el, journey| {
+                el.child(
+                    v_flex()
+                        .id("bill-graph")
+                        .test_support()
+                        .flex_1()
+                        .min_w_0()
+                        .min_h_0()
+                        .bg(theme.sidebar())
+                        .child(self.render_graph(journey, graph_width, cx)),
+                )
+            })
     }
 }

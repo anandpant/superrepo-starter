@@ -248,12 +248,8 @@ impl Store {
                 short_path(path)
             ),
         }
-        let dir = path.parent().context("state file has no directory")?;
-        std::fs::create_dir_all(dir).with_context(|| dir.display().to_string())?;
-        let temp = path.with_extension("json.tmp");
-        std::fs::write(&temp, serde_json::to_vec_pretty(saved)?)
-            .with_context(|| temp.display().to_string())?;
-        std::fs::rename(&temp, path).with_context(|| path.display().to_string())?;
+        crate::profile::write_json(path, |writer| serde_json::to_writer_pretty(writer, saved))
+            .with_context(|| path.display().to_string())?;
         *written = Some(seq);
         Ok(())
     }
@@ -303,6 +299,35 @@ fn migrate_state(data: &Path, destination: &Path) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn session_saves_leave_other_files_alone_and_keep_queries_private() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
+        let unrelated = dir.path().join("other");
+        fs::write(&unrelated, "unchanged").unwrap();
+        symlink(&unrelated, path.with_extension("json.tmp")).unwrap();
+        let store = Store::at(&path);
+        store.save(1, &Saved::default()).unwrap();
+        assert_eq!(fs::read_to_string(unrelated).unwrap(), "unchanged");
+        assert!(!path.is_symlink());
+        assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o077, 0);
+        assert_eq!(store.restore(), (Saved::default(), None));
+    }
+
+    #[test]
+    fn a_failed_save_can_retry_the_same_revision_without_leaving_a_partial_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.json");
+        fs::create_dir(&path).unwrap();
+        let store = Store::at(&path);
+        assert!(store.save(1, &Saved::default()).is_err());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+        fs::remove_dir(&path).unwrap();
+        store.save(1, &Saved::default()).unwrap();
+        assert!(path.is_file());
+    }
 
     #[test]
     fn a_second_app_cannot_overwrite_the_open_session_or_notebook() {

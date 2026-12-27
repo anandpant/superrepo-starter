@@ -1,7 +1,7 @@
 use std::mem;
 
 use gpui_kit::{Focusable as _, *};
-use mallard_bill::ask::{AskEvent, TurnEnd};
+use mallard_bill::ask::AskEvent;
 use mallard_journey::{Journey, JourneyDetail, JourneyEvent};
 use mallard_source::{Location, SourceRef};
 use uuid::Uuid;
@@ -15,11 +15,15 @@ use super::{
 use crate::{
     composition::composition,
     notebook::StepChange,
-    sources::accounts::{Account, Kind},
+    sources::{
+        accounts::{Account, Kind},
+        source_picker::SourcePicker,
+    },
 };
 
 pub(crate) enum AskPanelEvent {
     Changed,
+    Credentials(Location, Option<SourceRef>),
     Reveal { focus_question: bool },
     Journey(Journey),
     Unfollow,
@@ -34,9 +38,10 @@ pub struct AskPanel {
     pub(crate) agent: AgentChoice,
     saved_agent: Option<AgentChoice>,
     pub(crate) accounts: Vec<Account>,
+    pub(super) sources: Entity<SourcePicker>,
     draft: SharedString,
-    location: Location,
-    source: Option<SourceRef>,
+    pub(super) location: Location,
+    pub(super) source: Option<SourceRef>,
     pub(super) chat: Option<Chat>,
     pub(super) wide: bool,
 }
@@ -45,15 +50,17 @@ impl AskPanel {
     pub(crate) fn new(
         agent: AgentChoice,
         accounts: Vec<Account>,
+        sources: Entity<SourcePicker>,
         location: Location,
         source: Option<SourceRef>,
         cx: &App,
     ) -> Self {
-        let usable = available(&agent, cx);
+        let (agent, saved_agent) = available(agent, &location, cx);
         Self {
-            saved_agent: (usable != agent).then_some(agent),
-            agent: usable,
+            saved_agent,
+            agent,
             accounts,
+            sources,
             draft: SharedString::default(),
             location,
             source,
@@ -75,12 +82,28 @@ impl AskPanel {
             .is_some_and(|chat| chat.busy && chat.journey == Some(id))
     }
 
-    pub(crate) fn has_journey(&self, id: Uuid) -> bool {
-        self.chat.as_ref().is_some_and(|chat| {
-            chat.messages
-                .iter()
-                .any(|m| matches!(m, Message::Tool { journey: Some(j), .. } if *j == id))
-        })
+    pub(crate) fn showing(&self, id: Uuid) -> bool {
+        self.chat
+            .as_ref()
+            .is_some_and(|chat| chat.journey == Some(id))
+    }
+
+    pub(crate) fn hint(&self) -> &'static str {
+        if self
+            .source
+            .as_ref()
+            .is_some_and(|source| source.browser().is_some())
+        {
+            "Paste a full dataset path to skip browsing, or ask Bill to find a table."
+        } else {
+            "Your agent can browse the catalog and run queries on this source."
+        }
+    }
+
+    pub(crate) fn has_messages(&self) -> bool {
+        self.chat
+            .as_ref()
+            .is_some_and(|chat| !chat.messages.is_empty())
     }
 
     pub(crate) fn is_open(&self) -> bool {
@@ -125,7 +148,9 @@ impl AskPanel {
         if self.chat.is_none() {
             self.start_chat(window, cx);
         }
-        cx.emit(AskPanelEvent::Reveal { focus_question });
+        if !self.wide {
+            cx.emit(AskPanelEvent::Reveal { focus_question });
+        }
     }
 
     pub(crate) fn set_location(
@@ -139,6 +164,7 @@ impl AskPanel {
             self.source = source;
             return false;
         }
+        (self.agent, self.saved_agent) = available(self.agent_to_save(), &location, cx);
         self.location = location;
         self.source = source;
         let ended = self.close(cx);
@@ -231,16 +257,14 @@ impl AskPanel {
                 form.input.focus_handle(cx).focus(window, cx);
                 return;
             }
-            let Some((account, secret)) = self
-                .accounts
-                .iter()
-                .find(|a| a.kind() == kind)
-                .and_then(|a| ask.secrets.get(a).map(|secret| (a, secret.clone())))
-            else {
+            let Some((account, secret)) = self.account(kind, cx).and_then(|account| {
+                let secret = self.chat.as_ref()?.secrets.get(&account)?.clone();
+                Some((account, secret))
+            }) else {
                 self.load_key(kind, window, cx);
                 return;
             };
-            match self.start_bill(account.clone(), secret, &model, question.clone(), cx) {
+            match self.start_bill(account, secret, &model, question.clone(), cx) {
                 Ok((host, rx)) => self.listen(host, rx, window, cx),
                 Err(e) => {
                     if let Some(ask) = &mut self.chat {
@@ -382,14 +406,37 @@ impl AskPanel {
             .unwrap_or_else(|| self.agent.clone())
     }
 
-    pub(crate) fn account(&self, kind: Kind) -> Option<Account> {
-        self.accounts.iter().find(|a| a.kind() == kind).cloned()
+    pub(super) fn source_account(&self, kind: Kind, cx: &App) -> Option<Account> {
+        composition(cx)
+            .account(&self.location)
+            .filter(|a| a.kind() == kind)
+    }
+
+    pub(crate) fn account(&self, kind: Kind, cx: &App) -> Option<Account> {
+        self.source_account(kind, cx)
+            .or_else(|| self.accounts.iter().find(|a| a.kind() == kind).cloned())
+    }
+
+    pub(crate) fn forget_key(&mut self, account: &Account, cx: &mut Context<Self>) {
+        let kind = account.kind();
+        let active = self.source_account(kind, cx);
+        let reconnect = active.as_ref() == Some(account) || (active.is_none() && self.uses(kind));
+        if let Some(chat) = &mut self.chat {
+            chat.secrets.remove(account);
+            if reconnect {
+                chat.starting = None;
+                chat.updates = None;
+                chat.stopped();
+                chat.rejection = None;
+                chat.notice = None;
+                chat.sync(0, cx);
+                cx.notify();
+            }
+        }
     }
 
     pub(crate) fn set_account(&mut self, account: Account, cx: &mut Context<Self>) {
-        if let Some(chat) = &mut self.chat {
-            chat.secrets.remove(&account);
-        }
+        self.forget_key(&account, cx);
         self.accounts.retain(|a| a.kind() != account.kind());
         self.accounts.push(account);
         cx.emit(AskPanelEvent::Changed);
@@ -400,8 +447,12 @@ impl AskPanel {
         self.agent.bill().is_some_and(|(k, _)| k == kind)
     }
 
-    pub(crate) fn has_key(&self, kind: Kind) -> bool {
-        self.accounts.iter().any(|a| a.kind() == kind)
+    pub(crate) fn has_key(&self, kind: Kind, cx: &App) -> bool {
+        if self.source_account(kind, cx).is_some() {
+            self.source.is_some()
+        } else {
+            self.accounts.iter().any(|a| a.kind() == kind)
+        }
     }
 
     pub(crate) fn cancel(&mut self, cx: &mut Context<Self>) {
@@ -446,6 +497,12 @@ impl AskPanel {
                 Some(Message::Agent(text)) => text.push_str(&chunk),
                 _ => ask.messages.push(Message::Agent(chunk)),
             },
+            Update::Ask(AskEvent::AnswerRecorded { id }) => {
+                if let Some(ix) = ask.tool_index(&id) {
+                    ask.messages.remove(ix);
+                    changed = ix;
+                }
+            }
             Update::Ask(AskEvent::Tool {
                 id,
                 title,
@@ -458,15 +515,7 @@ impl AskPanel {
                 }
                 ask.busy = false;
                 ask.permissions.clear();
-                ask.notice = match reason {
-                    TurnEnd::Done => None,
-                    TurnEnd::Cancelled => Some("Turn cancelled.".into()),
-                    TurnEnd::OutputLimit | TurnEnd::TurnLimit => {
-                        Some("The agent reached its turn limit.".into())
-                    }
-                    TurnEnd::Refused => Some("The agent declined this request.".into()),
-                    TurnEnd::Other => Some("The agent stopped.".into()),
-                };
+                ask.notice = reason.notice().map(str::to_owned);
                 ask.sync(changed, cx);
                 if let Some(detail) = detail {
                     cx.emit(AskPanelEvent::Detail(detail));
@@ -534,31 +583,36 @@ impl AskPanel {
     }
 }
 
-fn available(agent: &AgentChoice, cx: &App) -> AgentChoice {
+fn available(
+    agent: AgentChoice,
+    location: &Location,
+    cx: &App,
+) -> (AgentChoice, Option<AgentChoice>) {
     let composition = composition(cx);
-    let usable = match agent {
+    let local = composition
+        .account(location)
+        .and_then(|a| composition.model(a.kind()));
+    let usable = match &agent {
         AgentChoice::Bill { account, .. } => composition.model(*account).is_some(),
-        _ => composition.agents.is_some(),
+        _ => composition
+            .agents
+            .as_ref()
+            .is_some_and(|agents| local.is_none() || agents.handles(location)),
     };
     if usable {
-        return agent.clone();
+        return (agent, None);
     }
-    composition
-        .models
-        .first()
-        .map(|provider| AgentChoice::Bill {
-            account: provider.kind(),
-            model: provider
-                .models()
-                .first()
-                .map_or_else(String::new, |model| model.id.to_owned()),
-        })
-        .unwrap_or_else(|| agent.clone())
+    let Some(provider) = local.or_else(|| composition.models.first()) else {
+        return (agent, None);
+    };
+    let account = provider.kind();
+    let model = super::models::default_model(account, cx);
+    (AgentChoice::Bill { account, model }, Some(agent))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Account, AgentChoice, AskPanel, Kind, Message, Update};
+    use super::{Account, AgentChoice, AskPanel, Kind, Message, SourcePicker, Update};
     use crate::ask::rejection::Rejection;
     use gpui_kit::test::TestWindowExt as _;
     use gpui_kit::{AppContext as _, Bounds, TestAppContext, WindowBounds, px, size};
@@ -579,13 +633,15 @@ mod tests {
                 cx,
                 |window, cx| {
                     cx.new(|cx| {
+                        let lake = Location::new("lake", "http://127.0.0.1:1");
                         let mut panel = AskPanel::new(
                             AgentChoice::Bill {
                                 account: Kind::AnthropicApiKey,
                                 model: "claude-opus-5-5".into(),
                             },
                             vec![Account::AnthropicApiKey],
-                            Location::new("lake", "http://127.0.0.1:1"),
+                            cx.new(|_| SourcePicker::new(vec![lake.clone()], lake.clone())),
+                            lake,
                             None,
                             cx,
                         );

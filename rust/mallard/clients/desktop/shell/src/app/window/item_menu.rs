@@ -251,31 +251,35 @@ pub(super) fn catalog_menu_row(
         };
         let target = Rc::new(Target::Catalog(rows.clone(), id));
         let owner = view.clone();
-        item.group("catalog-item").pr_8().suffix(move |_, _| {
-            let (view, target, cmd) = (owner.clone(), target.clone(), cmd.clone());
-            div()
-                .absolute()
-                .right_1()
-                .when(!selected, |el| {
-                    el.invisible()
-                        .group_hover("catalog-item", |el| el.visible())
-                })
-                .child(
-                    Button::new(("catalog-action", ix))
-                        .inline_button()
-                        .icon(icon.clone())
-                        .accessibility_label(label)
-                        .tooltip(keys::hint(label, keys::CATALOG_ACTION))
-                        .on_click(move |_, window, cx| {
-                            cx.stop_propagation();
-                            _ = view.update(cx, |app, cx| {
-                                if target.valid(app, cx) {
-                                    app.execute_at(&cmd, Some(&target), window, cx);
-                                }
-                            });
-                        }),
-                )
-        })
+        let preview = selected && row.is_browsed_table();
+        item.group("catalog-item")
+            .pr(if preview { px(82.) } else { px(32.) })
+            .suffix(move |_, _| {
+                let (view, target, cmd) = (owner.clone(), target.clone(), cmd.clone());
+                div()
+                    .absolute()
+                    .right_1()
+                    .when(!selected, |el| {
+                        el.invisible()
+                            .group_hover("catalog-item", |el| el.visible())
+                    })
+                    .child(
+                        Button::new(("catalog-action", ix))
+                            .inline_button()
+                            .icon(icon.clone())
+                            .when(preview, |b| b.label("Preview"))
+                            .accessibility_label(label)
+                            .tooltip(keys::hint(label, keys::CATALOG_ACTION))
+                            .on_click(move |_, window, cx| {
+                                cx.stop_propagation();
+                                _ = view.update(cx, |app, cx| {
+                                    if target.valid(app, cx) {
+                                        app.execute_at(&cmd, Some(&target), window, cx);
+                                    }
+                                });
+                            }),
+                    )
+            })
     } else {
         item
     };

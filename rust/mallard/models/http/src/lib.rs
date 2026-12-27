@@ -1,9 +1,8 @@
 mod error;
-mod frames;
 mod retry;
 
 pub use error::response_error;
-pub use frames::Frames;
+use mallard_sse::Frames;
 
 use std::time::Duration;
 
@@ -16,6 +15,8 @@ use reqwest::{
     header::{HeaderMap, HeaderValue},
 };
 use serde_json::Value;
+
+pub const DEFAULT_READ_TIMEOUT: Duration = Duration::from_secs(120);
 
 pub trait Decoder: Send {
     fn event(&mut self, name: &str, data: &str) -> Result<Option<String>, ModelError>;
@@ -36,6 +37,7 @@ impl Client {
         auth_header: &'static str,
         credential: &str,
         headers: impl IntoIterator<Item = (&'static str, &'a str)>,
+        read_timeout: Duration,
     ) -> anyhow::Result<Self> {
         let mut defaults = HeaderMap::new();
         for (name, value) in headers {
@@ -47,7 +49,7 @@ impl Client {
         let mut builder = reqwest::Client::builder()
             .default_headers(defaults)
             .connect_timeout(Duration::from_secs(10))
-            .read_timeout(Duration::from_secs(120))
+            .read_timeout(read_timeout)
             .redirect(reqwest::redirect::Policy::none());
         if cfg!(feature = "test-support")
             && service == "Foundry"
@@ -101,7 +103,7 @@ impl Client {
                 Ok(response) => {
                     let status = response.status().as_u16();
                     let headers = response.headers().clone();
-                    let body = response.json().await.unwrap_or(Value::Null);
+                    let body = error::body(response).await.unwrap_or(Value::Null);
                     let error = response_error(Some(status), &body);
                     retry::after_status(&error, &headers, attempt).ok_or(error)?
                 }
@@ -129,15 +131,19 @@ impl Client {
             })?;
             let Some(bytes) = chunk else { break };
             let mut result = Ok(());
-            frames.push(&bytes, |event, data| {
-                if result.is_ok() {
-                    result = decoder.event(event, data).map(|text| {
-                        if let Some(text) = text {
-                            on_text(&text);
-                        }
-                    });
-                }
-            });
+            frames
+                .push(&bytes, |event, data| {
+                    if result.is_ok() && !decoder.stopped() {
+                        result = decoder.event(event, data).map(|text| {
+                            if let Some(text) = text {
+                                on_text(&text);
+                            }
+                        });
+                    }
+                })
+                .map_err(|error| {
+                    ModelError::new(format!("Invalid event from {}. {error}", self.service))
+                })?;
             result?;
         }
         decoder.finish()
@@ -163,7 +169,15 @@ mod tests {
     async fn refuses_http_before_connecting() {
         for (service, host) in [("Anthropic", "127.0.0.1"), ("Foundry", "stack.example")] {
             let url = format!("http://{host}:1");
-            let client = Client::new(service, &url, "authorization", "synthetic", []).unwrap();
+            let client = Client::new(
+                service,
+                &url,
+                "authorization",
+                "synthetic",
+                [],
+                DEFAULT_READ_TIMEOUT,
+            )
+            .unwrap();
             let error = client.post("test", &Value::Null).send().await.unwrap_err();
             assert!(error.is_builder(), "{error}");
         }

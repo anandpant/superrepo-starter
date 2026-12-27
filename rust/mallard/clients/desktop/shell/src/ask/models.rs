@@ -36,6 +36,7 @@ pub(super) fn picker(
     has_key: bool,
     busy: bool,
     focus: FocusHandle,
+    anchor: Anchor,
     cx: &App,
 ) -> impl IntoElement + use<> {
     let choices = for_account(kind, cx);
@@ -56,8 +57,10 @@ pub(super) fn picker(
         .dropdown_caret(true)
         .disabled(busy)
         .tooltip(format!("Choose Bill’s model ({name})"))
-        .dropdown_menu(move |mut menu, window, cx| {
-            menu = menu.action_context(focus.clone());
+        .dropdown_menu_with_anchor(anchor, move |mut menu, window, cx| {
+            menu = menu
+                .action_context(focus.clone())
+                .max_h(window.viewport_size().height * 0.6);
             let mut groups = BTreeMap::<_, Vec<_>>::new();
             for model in &choices {
                 groups.entry(model.maker).or_default().push(*model);

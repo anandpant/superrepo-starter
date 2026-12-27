@@ -441,6 +441,14 @@ impl Notebook {
                     .font_family(theme.mono_font())
                     .child(text(step.shown_sql.clone())),
             )
+            .when_some(step.cache_hint(), |el, hint| {
+                el.child(
+                    div()
+                        .text_xs()
+                        .text_color(theme.text_muted())
+                        .child(text(hint)),
+                )
+            })
             .when(!step.started.params.is_empty(), |el| {
                 el.child(
                     div().text_xs().text_color(theme.text_muted()).child(

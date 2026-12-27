@@ -165,6 +165,9 @@ impl MallardWindow {
 
     pub(super) fn reload_catalog(&mut self, cx: &mut Context<Self>) {
         if let Some(known) = self.known.get_mut(&self.shown) {
+            if let Some(browser) = known.source.browser() {
+                browser.clear_cache();
+            }
             known.catalog = None;
         }
         self.load_catalog(cx);

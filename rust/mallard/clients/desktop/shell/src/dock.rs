@@ -8,5 +8,6 @@ pub(crate) fn set_unbundled_icon() {
     let main = MainThreadMarker::new().expect("GPUI starts on the main thread");
     let data = NSData::with_bytes(include_bytes!("../icon/AppIcon.icns"));
     let icon = NSImage::initWithData(main.alloc(), &data).expect("bundled Mallard icon");
+    // SAFETY: the main thread owns the application and holds a live NSImage for the setter.
     unsafe { NSApplication::sharedApplication(main).setApplicationIconImage(Some(&icon)) };
 }

@@ -5,11 +5,47 @@ use std::collections::BTreeMap;
 
 use mallard_source::{
     Query,
-    browse::{Column, Entry, EntryKind, Page},
+    browse::{Column, Entry, EntryKind, Page, SchemaCache},
     sql_type,
 };
 
-use super::{Foundry, url_escape};
+use super::{Foundry, cache::Cache, url_escape};
+
+type PageKey = (String, String, Option<String>);
+
+fn page_key(folder: &Entry, token: Option<&str>) -> PageKey {
+    (
+        folder.path.clone(),
+        folder.id.clone(),
+        token.map(str::to_owned),
+    )
+}
+
+#[derive(Default)]
+pub(super) struct Metadata {
+    pages: Cache<PageKey, Page<Entry>, 64>,
+    paths: Cache<String, Entry, 256>,
+    schemas: Cache<(String, String), Vec<Column>, 256>,
+    objects: Cache<String, (Entry, Vec<Column>), 128>,
+}
+
+impl Metadata {
+    pub fn schema_cache(&self) -> SchemaCache {
+        let tables = self.schemas.usage();
+        let objects = self.objects.usage();
+        SchemaCache {
+            entries: tables.entries + objects.entries,
+            hits: tables.hits + objects.hits,
+        }
+    }
+
+    pub fn clear(&self) {
+        self.pages.clear();
+        self.paths.clear();
+        self.schemas.clear();
+        self.objects.clear();
+    }
+}
 
 pub fn roots() -> [Entry; 2] {
     [
@@ -45,6 +81,8 @@ impl Named {
 
 #[derive(Deserialize)]
 struct ObjectType {
+    #[serde(flatten)]
+    name: Named,
     properties: BTreeMap<String, Property>,
 }
 
@@ -60,20 +98,6 @@ fn property_type(data: &serde_json::Value) -> String {
         Some(kind) => kind.into(),
         None => "?".into(),
     }
-}
-
-fn object_path(path: &str) -> Result<String> {
-    let Some((ontology, object)) = path
-        .strip_prefix("ontology:")
-        .and_then(|s| s.split_once('/'))
-    else {
-        bail!("Expected an ontology and object type.")
-    };
-    Ok(format!(
-        "ontologies/{}/objectTypes/{}",
-        url_escape(ontology),
-        url_escape(object)
-    ))
 }
 
 #[derive(Deserialize)]
@@ -188,7 +212,20 @@ impl Field {
 }
 
 impl Foundry {
+    pub async fn check(&self) -> Result<()> {
+        let spaces = &roots()[0];
+        self.metadata.pages.remove(&page_key(spaces, None));
+        self.children(spaces, None).await.map(drop)
+    }
+
     pub async fn children(&self, folder: &Entry, token: Option<&str>) -> Result<Page<Entry>> {
+        self.metadata
+            .pages
+            .get(page_key(folder, token), self.list(folder, token))
+            .await
+    }
+
+    async fn list(&self, folder: &Entry, token: Option<&str>) -> Result<Page<Entry>> {
         let suffix = token
             .map(|t| format!("&pageToken={}", url_escape(t)))
             .unwrap_or_default();
@@ -214,7 +251,10 @@ impl Foundry {
             }
             EntryKind::Ontologies | EntryKind::Ontology => {
                 let path = if folder.kind == EntryKind::Ontologies {
-                    "ontologies".to_owned()
+                    token.map_or_else(
+                        || "ontologies".to_owned(),
+                        |t| format!("ontologies?pageToken={}", url_escape(t)),
+                    )
                 } else {
                     format!(
                         "ontologies/{}/objectTypes?pageSize=100{suffix}",
@@ -276,11 +316,8 @@ impl Foundry {
             return Ok(root);
         }
         if let Some(rid) = path.strip_prefix("ontology:") {
-            if let Some((ontology, _)) = path.split_once('/') {
-                let object: Named = self
-                    .json(self.request(Method::GET, &object_path(path)?))
-                    .await?;
-                return Ok(object.object(ontology));
+            if path.contains('/') {
+                return Ok(self.object(path).await?.0);
             }
             return Ok(Entry {
                 name: rid.into(),
@@ -290,6 +327,13 @@ impl Foundry {
             });
         }
         let path = format!("/{}", path.trim_start_matches('/'));
+        if let Some(entry) = self
+            .metadata
+            .pages
+            .find(|page| page.items.iter().find(|entry| entry.path == path).cloned())
+        {
+            return Ok(entry);
+        }
         if !path[1..].contains('/') {
             let mut token = None;
             loop {
@@ -303,12 +347,19 @@ impl Foundry {
                 }
             }
         }
+        self.metadata
+            .paths
+            .get(path.clone(), self.by_path(&path))
+            .await
+    }
+
+    async fn by_path(&self, path: &str) -> Result<Entry> {
         let resource: Resource = self
             .json(self.request(
                 Method::GET,
                 &format!(
                     "filesystem/resources/getByPath?path={}&preview=true",
-                    url_escape(&path)
+                    url_escape(path)
                 ),
             ))
             .await?;
@@ -322,13 +373,23 @@ impl Foundry {
         Ok(resource.into())
     }
 
-    pub async fn columns(&self, table: &Entry) -> Result<Vec<Column>> {
-        match table.kind {
-            EntryKind::ObjectType => {
-                let object: ObjectType = self
-                    .json(self.request(Method::GET, &object_path(&table.path)?))
-                    .await?;
-                Ok(object
+    async fn object(&self, path: &str) -> Result<(Entry, Vec<Column>)> {
+        self.metadata
+            .objects
+            .get(path.to_owned(), async {
+                let Some((rid, object)) = path
+                    .strip_prefix("ontology:")
+                    .and_then(|s| s.split_once('/'))
+                else {
+                    bail!("Expected an ontology and object type.")
+                };
+                let endpoint = format!(
+                    "ontologies/{}/objectTypes/{}",
+                    url_escape(rid),
+                    url_escape(object)
+                );
+                let object: ObjectType = self.json(self.request(Method::GET, &endpoint)).await?;
+                let columns = object
                     .properties
                     .into_iter()
                     .map(|(name, prop)| Column {
@@ -336,12 +397,26 @@ impl Foundry {
                         data_type: property_type(&prop.data_type),
                         nullable: None,
                     })
-                    .collect())
-            }
-            EntryKind::Dataset => self.dataset_columns(table).await,
-            EntryKind::VirtualTable => self.queried_columns(table).await,
-            _ => bail!("{} isn’t a table.", table.path),
+                    .collect();
+                Ok((object.name.object(&format!("ontology:{rid}")), columns))
+            })
+            .await
+    }
+
+    pub async fn columns(&self, table: &Entry) -> Result<Vec<Column>> {
+        if table.kind == EntryKind::ObjectType {
+            return Ok(self.object(&table.path).await?.1);
         }
+        self.metadata
+            .schemas
+            .get((table.id.clone(), table.path.clone()), async {
+                match table.kind {
+                    EntryKind::Dataset => self.dataset_columns(table).await,
+                    EntryKind::VirtualTable => self.queried_columns(table).await,
+                    _ => bail!("{} isn’t a table.", table.path),
+                }
+            })
+            .await
     }
 
     async fn queried_columns(&self, table: &Entry) -> Result<Vec<Column>> {

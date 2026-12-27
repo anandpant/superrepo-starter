@@ -166,6 +166,14 @@ impl MallardWindow {
         cx: &mut Context<Self>,
     ) {
         match event {
+            NotebookEvent::Saved(problem) => {
+                if matches!(self.session_error, None | Some((_, SessionIssue::Notebook))) {
+                    self.session_error = problem.as_ref().map(|cause| {
+                        (format!("Couldn’t save the local notebook. {cause} Check your data folder’s permissions and available space.").into(), SessionIssue::Notebook)
+                    });
+                    cx.notify();
+                }
+            }
             NotebookEvent::Steps(change) => self.ask.update(cx, |ask, cx| ask.record(change, cx)),
             NotebookEvent::Unlisted(id) => {
                 if !self.ask.read(cx).is_open() {
@@ -210,6 +218,11 @@ impl MallardWindow {
     ) {
         match event {
             AskPanelEvent::Changed => self.save_soon(cx),
+            AskPanelEvent::Credentials(location, source) => {
+                if self.source_picker.read(cx).sources.contains(location) {
+                    self.refresh_connection(location, source.as_ref(), window, cx);
+                }
+            }
             AskPanelEvent::Reveal { focus_question } => {
                 if self.ask_panel != Some(AskView::Ask) {
                     self.ask_panel = Some(AskView::Ask);
