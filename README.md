@@ -5,10 +5,10 @@ A minimal [Palantir SuperRepo](https://www.palantir.com/docs/foundry/superrepo/o
 It is the tooling [Codestrap](https://codestrap.me) uses to ship production apps on the Palantir ontology, cut down to a todo app. It comes from the talk _Accelerate Delivery with Palantir SuperRepo_.
 
 ```text
+rust/mallard/             optional Foundry desktop SQL client with Bill
 ontology/                 ontology as code + seed data   → @ontology/sdk (generated)
 functions/typescript-functions/   a TypeScript function on the same SDK
 apps/web/                 Next.js todo app, local or deployed ontology
-rust/mallard/             optional Foundry desktop SQL client with Bill
 scripts/                  pnpm install auth, stack setup, CI deploy
 .github/workflows/        checks (Nx affected) and ontology deploy
 ```
@@ -81,6 +81,11 @@ The `@foundry/*` and `@palantir/*` packages are not on npmjs.org. Every Foundry 
 
 `node scripts/set-foundry-stack.mjs <url>` replaces the host in both files. Run it once when you create your repo from the starter and commit the result. Teammates on the same stack then just run `pnpm install`.
 
+## Make it yours
+
+- **Product name.** Set `bundle.name`, the artifact id in `bundle.mavenCoordinate` and `apiNamespace` in [`foundry.yml`](foundry.yml) before the first deploy.
+- **More apps or packages.** Add them under `apps/` and give them a `project.json` with `implicitDependencies: ["ontology"]`. They then import `@ontology/sdk` like `apps/web` does.
+
 ## Query Foundry from the desktop
 
 [Mallard Foundry](rust/mallard/README.md) is a standalone Rust app for macOS and Linux. Browse datasets and ontology objects, run SQL, or ask Bill a question and follow the cited queries in your local notebook. The app connects directly to your Foundry stack. Bill uses the stack’s model proxy.
@@ -92,11 +97,6 @@ rust/mallard/clients/desktop/install.sh
 ```
 
 You can skip the Foundry CLI, pnpm and ontology setup. To try Bill without a desktop or a Foundry account, run the [four-row example](rust/mallard/README.md#try-bill-without-the-desktop).
-
-## Make it yours
-
-- **Product name.** Set `bundle.name`, the artifact id in `bundle.mavenCoordinate` and `apiNamespace` in [`foundry.yml`](foundry.yml) before the first deploy.
-- **More apps or packages.** Add them under `apps/` and give them a `project.json` with `implicitDependencies: ["ontology"]`. They then import `@ontology/sdk` like `apps/web` does.
 
 ## License
 
