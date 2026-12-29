@@ -100,4 +100,6 @@ Run `rust/mallard/check.sh` to test the desktop against a simulated stack. You c
 
 ## License
 
-The starter uses the [MIT license](LICENSE). Mallard Foundry uses [Apache 2.0](rust/mallard/LICENSE).
+The starter uses the [MIT license](LICENSE).
+
+Anand Pant, Founding Partner at Codestrap LLC, contributed [Mallard Foundry](rust/mallard/README.md) under the [Apache License 2.0](rust/mallard/LICENSE).

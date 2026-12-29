@@ -19,7 +19,8 @@ case $(uname -s) in
     work=$(mktemp -d)
     trap 'rm -r "$work"' EXIT
     mkdir -p "$dist" "$work/$package/icon"
-    cp "$target_dir/release/mallard-foundry" install.sh "$work/$package/"
+    cp "$target_dir/release/mallard-foundry" install.sh ../../LICENSE ../../apps/mallard-foundry/NOTICE "$work/$package/"
+    cp shell/icon/labs/README.md "$work/$package/ICON-CREDITS.md"
     cp shell/icon/icon-512.png shell/icon/icon.svg "$work/$package/icon/"
     archive="$dist/$package-linux-$(uname -m).tar.gz"
     tar -czf "$archive" -C "$work" "$package"

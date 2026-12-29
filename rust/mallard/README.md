@@ -73,4 +73,6 @@ cargo test --locked -p mallard-foundry --test desktop -- --ignored --exact query
 
 The data client, model clients and Bill can run without GPUI. The [standalone example](agent/bill/examples/foundry.rs) shows how to use them together.
 
-This directory adapts Mallard for Foundry and is distributed under the [Apache License 2.0](LICENSE). See the [icon credits](clients/desktop/shell/icon/labs/README.md) for third-party artwork.
+## License
+
+[Anand Pant](apps/mallard-foundry/NOTICE), Founding Partner at Codestrap LLC, contributed Mallard Foundry under the [Apache License 2.0](LICENSE). See the [icon credits](clients/desktop/shell/icon/labs/README.md) for third-party artwork.

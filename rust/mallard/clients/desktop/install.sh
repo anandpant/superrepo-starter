@@ -59,6 +59,9 @@ binary="$target_dir/release/$bin_name"
 # A Linux release package ships the built binary next to this script.
 prebuilt="$here/$bin_name"
 art="$here/shell/icon"
+license="$here/../../LICENSE"
+notice="$here/../../apps/mallard-foundry/NOTICE"
+icon_credits="$art/labs/README.md"
 if [ -n "$prefix" ]; then
   mkdir -p "$prefix"
   prefix=$(CDPATH='' cd -- "$prefix" && pwd)
@@ -123,9 +126,16 @@ build() {
   (cd "$here" && cargo build --release --locked -p "$bin_name")
 }
 
+install_licenses() {
+  mkdir -p "$1"
+  install -m 644 "$license" "$notice" "$1/"
+  install -m 644 "$icon_credits" "$1/ICON-CREDITS.md"
+}
+
 assemble_bundle() {
   rm -rf "$bundle"
-  mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
+  mkdir -p "$bundle/Contents/MacOS"
+  install_licenses "$bundle/Contents/Resources"
   cp "$binary" "$bundle/Contents/MacOS/"
   plist="$bundle/Contents/Info.plist"
   cp "$here/macos/Info.plist" "$plist"
@@ -178,6 +188,7 @@ linux_paths() {
   root=${prefix:-$HOME/.local}
   bin="$root/bin/$bin_name"
   desktop="$root/share/applications/$bin_name.desktop"
+  licenses="$root/share/licenses/$bin_name"
   icons="$root/share/icons/hicolor"
   png="$icons/512x512/apps/$bin_name.png"
   svg="$icons/scalable/apps/$bin_name.svg"
@@ -195,6 +206,7 @@ refresh_linux_caches() {
 install_linux() {
   linux_paths
   mkdir -p "$(dirname "$bin")" "$(dirname "$desktop")" "$(dirname "$png")" "$(dirname "$svg")"
+  install_licenses "$licenses"
   install -m 755 "$binary" "$bin"
   install -m 644 "$art/icon-512.png" "$png"
   install -m 644 "$art/icon.svg" "$svg"
@@ -220,11 +232,12 @@ EOF
 
 uninstall_linux() {
   linux_paths
-  for file in "$bin" "$desktop" "$png" "$svg"; do
+  for file in "$bin" "$desktop" "$png" "$svg" "$licenses/LICENSE" "$licenses/NOTICE" "$licenses/ICON-CREDITS.md"; do
     [ -e "$file" ] || continue
     rm -f "$file"
     echo "Removed $file"
   done
+  rmdir "$licenses" 2>/dev/null || true
   refresh_linux_caches
 }
 
@@ -247,6 +260,9 @@ case $mode in
     elif [ -f "$prebuilt" ]; then
       binary=$prebuilt
       art="$here/icon"
+      license="$here/LICENSE"
+      notice="$here/NOTICE"
+      icon_credits="$here/ICON-CREDITS.md"
       install_linux
     else
       check_cargo
