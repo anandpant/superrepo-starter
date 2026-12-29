@@ -75,4 +75,6 @@ The data client, model clients and Bill can run without GPUI. The [standalone ex
 
 ## License
 
-[Anand Pant](apps/mallard-foundry/NOTICE), Founding Partner at Codestrap LLC, contributed Mallard Foundry under the [Apache License 2.0](LICENSE). See the [icon credits](clients/desktop/shell/icon/labs/README.md) for third-party artwork.
+[Copyright 2026 Anand Pant (Founding Partner at Codestrap LLC)](apps/mallard-foundry/NOTICE)
+
+Mallard Foundry is distributed under the [Apache License 2.0](LICENSE). See the [icon credits](clients/desktop/shell/icon/labs/README.md) for third-party artwork.
