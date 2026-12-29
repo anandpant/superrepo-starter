@@ -6,7 +6,9 @@ Mallard Foundry is a native SQL client for macOS and Linux built with Rust and G
 
 Run these commands in `rust/mallard`, or copy this directory to an empty folder and build there. [Rustup](https://rustup.rs/) selects Rust 1.100. Cargo fetches public dependencies from crates.io and GitHub. You can build and test without Node.js, the Foundry CLI, credentials or a local ontology.
 
-On macOS, install the Xcode Command Line Tools. On Linux, the [installer](clients/desktop/install.sh) checks for desktop libraries and lists missing packages. Saving tokens on Linux requires `secret-tool` and a Secret Service keyring.
+On macOS, install the Xcode Command Line Tools. On Linux, the [installer](clients/desktop/install.sh) checks for build dependencies and lists missing packages. Run the app in an X11 or Wayland session with a working Vulkan driver. Saving tokens requires `secret-tool` and a Secret Service keyring on Linux.
+
+If the window opens black with Mesa software rendering, update the Vulkan driver. On Debian 12, the same app showed a black window with Mesa 22.3.6 and rendered correctly with Mesa 25.0.7 from backports.
 
 ```sh
 cargo build --release --locked -p mallard-foundry
@@ -18,7 +20,7 @@ cargo build --release --locked -p mallard-foundry
 cargo run --release --locked -p mallard-foundry
 ```
 
-1. Enter your stack URL and a personal access token in the Foundry connection form. Mallard stores the token in the macOS Keychain or the Linux keyring.
+1. Enter your stack’s HTTPS URL and a personal access token in the Foundry connection form. Mallard stores the token in the macOS Keychain or the Linux keyring.
 2. Expand **Datasets** or **Ontology**. Choose a table and use **Preview** to inspect its rows. Keep datasets and ontology objects in separate queries.
 3. Open **Ask** and ask Bill about a table. Bill sends the question and query results to the model through the same stack. You need access to the stack’s model proxy. Select a citation to inspect the query behind an answer.
 
