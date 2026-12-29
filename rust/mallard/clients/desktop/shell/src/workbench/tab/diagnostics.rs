@@ -1,12 +1,11 @@
 use super::*;
 
 impl QueryTab {
-    pub fn set_checker(&mut self, checker: Checker, cx: &mut Context<Self>) {
-        let words = checker.words;
+    pub fn set_checker(&mut self, checker: Arc<dyn SqlCheck>, cx: &mut Context<Self>) {
         self.editor.update(cx, |editor, _| {
-            editor.lsp_mut().completion_provider = Some(Rc::new(SqlCompletion(words)));
+            editor.lsp_mut().completion_provider = Some(checker.completion_provider());
         });
-        self.checker = Some(checker.sql);
+        self.checker = Some(checker);
         self.schedule_check(Duration::ZERO, cx);
     }
 

@@ -6,6 +6,7 @@ use arrow_schema::{Schema, SchemaRef};
 use async_channel::Receiver;
 use gpui_kit::{
     AnyElement, AnyView, App, Context, FocusHandle, Global, Hsla, Subscription, Window,
+    component::input::CompletionProvider,
 };
 use mallard_agent_loop::{ModelRef, Secret};
 use mallard_source::{Location, SourceRef};
@@ -21,7 +22,7 @@ use crate::{
     notebook::query_graph::Reads,
     notebook::replay::Replay,
     sources::accounts::{Account, Kind},
-    workbench::{catalog::Catalog, check::Outcome, completion::Words},
+    workbench::{catalog::Catalog, check::Outcome},
 };
 
 pub struct Composition {
@@ -37,6 +38,18 @@ pub struct Composition {
 impl Global for Composition {}
 
 impl Composition {
+    pub fn new(app_id: &'static str) -> Self {
+        Self {
+            app_id,
+            connectors: vec![],
+            models: vec![],
+            features: vec![],
+            agents: None,
+            engine: None,
+            sql: None,
+        }
+    }
+
     pub fn connector(&self, kind: &str) -> Option<&Rc<dyn Connector>> {
         self.connectors.iter().find(|c| c.kind() == kind)
     }
@@ -290,10 +303,12 @@ pub trait SqlCheck: Send + Sync {
     fn check(&self, sql: &str) -> (Outcome, usize);
 
     fn parameter_count(&self, sql: &str) -> usize;
+
+    fn completion_provider(&self) -> Rc<dyn CompletionProvider>;
 }
 
 pub trait SqlTools: Send + Sync + 'static {
-    fn checker(&self, catalog: &Arc<Catalog>) -> Result<(Arc<dyn SqlCheck>, Words)>;
+    fn checker(&self, catalog: &Arc<Catalog>) -> Result<Arc<dyn SqlCheck>>;
 
     fn reads(&self, sql: &str) -> Reads;
 }
@@ -477,22 +492,5 @@ pub trait WindowFeature: 'static {
     ) -> Option<Box<dyn Replay>> {
         let _ = (location, snapshot, catalog);
         None
-    }
-}
-
-#[cfg(test)]
-pub(crate) mod tests {
-    use super::Composition;
-
-    pub(crate) fn empty() -> Composition {
-        Composition {
-            app_id: "mallard-test",
-            connectors: vec![],
-            models: vec![],
-            features: vec![],
-            agents: None,
-            engine: None,
-            sql: None,
-        }
     }
 }

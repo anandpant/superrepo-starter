@@ -242,6 +242,22 @@ fn run(
     })
     .unwrap();
     if !live {
+        for command in [
+            "Show completions",
+            "Summarize table",
+            "Filter by catalog column",
+        ] {
+            press(window, keys::PALETTE, cx);
+            cx.update_window(window.into(), |_, w, cx| w.input(command, cx))
+                .unwrap();
+            cx.run_until_parked();
+            cx.update_window(window.into(), |_, w, cx| {
+                w.render_frame(cx);
+                assert!(w.try_find("no-matching-commands").is_some(), "{command}");
+            })
+            .unwrap();
+            press(window, "escape", cx);
+        }
         let source = cx.update(|cx| view.read(cx).source(cx).unwrap());
         let browser = source.browser().unwrap();
         mallard_desktop_shell::runtime::handle().block_on(async {

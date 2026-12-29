@@ -31,10 +31,6 @@ impl MallardWindow {
             _ = this.update(cx, |this, cx| {
                 match result {
                     Ok((catalog, checker)) => {
-                        let checker = checker.map(|(sql, words)| Checker {
-                            sql,
-                            words: Rc::new(words),
-                        });
                         if let Some(checker) = &checker {
                             for tab in &this.tabs {
                                 if *tab.read(cx).location() == location {

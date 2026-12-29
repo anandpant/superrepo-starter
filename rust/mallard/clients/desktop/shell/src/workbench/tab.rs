@@ -21,7 +21,6 @@ use crate::{
 use gpui_kit::component::menu::DropdownMenu as _;
 use std::{
     path::{Path, PathBuf},
-    rc::Rc,
     sync::Arc,
     time::{Duration, Instant},
 };
@@ -44,24 +43,17 @@ use gpui_kit::{
     },
     *,
 };
-use mallard_source::{Location, Query, Refused, Reply, SourceRef};
+use mallard_source::{Dialect, Location, Query, Refused, Reply, SourceRef};
 
 use crate::{
     app::saved::{self, Ran, RanOutcome},
     app::theme::{Controls as _, Tabs as _, tokens},
     composition::{SqlCheck, StoredResult, composition},
     workbench::check::{Outcome, Span},
-    workbench::completion::{SqlCompletion, Words},
     workbench::results::{ResultGrid, ResultSet},
 };
 
 pub type Stored = Arc<dyn StoredResult>;
-
-#[derive(Clone)]
-pub struct Checker {
-    pub sql: Arc<dyn SqlCheck>,
-    pub words: Rc<Words>,
-}
 
 pub enum TabEvent {
     Edited,
@@ -124,7 +116,7 @@ impl QueryTab {
         sql: &str,
         location: Location,
         source: Option<SourceRef>,
-        checker: Option<Checker>,
+        checker: Option<Arc<dyn SqlCheck>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -241,7 +233,7 @@ impl QueryTab {
         &mut self,
         location: Location,
         source: Option<SourceRef>,
-        checker: Option<Checker>,
+        checker: Option<Arc<dyn SqlCheck>>,
         cx: &mut Context<Self>,
     ) {
         if self.location != location {
@@ -253,6 +245,10 @@ impl QueryTab {
         }
         self.location = location;
         self.source = source;
+        if !self.takes_parameters() {
+            self.params.clear();
+            self.param_count = 0;
+        }
         match checker {
             Some(checker) => self.set_checker(checker, cx),
             None => self.clear_checker(cx),

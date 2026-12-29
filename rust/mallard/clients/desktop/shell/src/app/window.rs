@@ -50,12 +50,12 @@ use crate::{
     app::theme::{Controls as _, Tabs as _, tokens},
     art::bill::Bill,
     ask::{AskPanel, agents::AgentChoice},
-    composition::{AddForm, Composition, ResultEngine, WindowFeature, composition},
+    composition::{AddForm, Composition, ResultEngine, SqlCheck, WindowFeature, composition},
     notebook::Notebook,
     notebook::journal::Journal,
     sources::source_picker::{SourcePicker, SourcePickerEvent},
     workbench::catalog::{self, Catalog},
-    workbench::tab::{Checker, QueryTab, TabEvent, Tone, count_rows, seconds},
+    workbench::tab::{QueryTab, TabEvent, Tone, count_rows, seconds},
 };
 
 pub const MIN_WINDOW_SIZE: Size<Pixels> = size(px(900.), px(640.));
@@ -90,7 +90,7 @@ fn no_source() -> Location {
 struct Known {
     source: SourceRef,
     catalog: Option<Arc<Catalog>>,
-    checker: Option<Checker>,
+    checker: Option<Arc<dyn SqlCheck>>,
 }
 
 impl Known {
@@ -508,7 +508,7 @@ impl MallardWindow {
         Ok(source)
     }
 
-    pub(super) fn checker_for(&self, location: &Location) -> Option<Checker> {
+    pub(super) fn checker_for(&self, location: &Location) -> Option<Arc<dyn SqlCheck>> {
         self.known.get(location)?.checker.clone()
     }
 

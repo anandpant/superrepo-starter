@@ -1,6 +1,12 @@
 use super::*;
 
 impl QueryTab {
+    pub(super) fn takes_parameters(&self) -> bool {
+        self.source
+            .as_ref()
+            .is_some_and(|source| source.dialect() == Dialect::DuckDb)
+    }
+
     pub fn param_values(&self, cx: &App) -> Vec<serde_json::Value> {
         self.params
             .iter()

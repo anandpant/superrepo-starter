@@ -131,8 +131,8 @@ assemble_bundle() {
   cp "$here/macos/Info.plist" "$plist"
   version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$here/../../apps/mallard-foundry/Cargo.toml")
   [ -n "$version" ] || die "Mallard Foundry needs a version in Cargo.toml."
-  plutil -replace CFBundleShortVersionString -string "$version" "$plist"
-  plutil -replace CFBundleVersion -string "$version" "$plist"
+  plutil -insert CFBundleShortVersionString -string "$version" "$plist"
+  plutil -insert CFBundleVersion -string "$version" "$plist"
   cp "$art/AppIcon.icns" "$bundle/Contents/Resources/"
   codesign --force --sign - "$bundle"
 }

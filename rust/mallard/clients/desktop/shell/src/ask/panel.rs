@@ -624,7 +624,7 @@ mod tests {
         cx.executor().allow_parking();
         let (handle, panel) = cx.update(|cx| {
             gpui_kit::init(cx);
-            crate::app::init(crate::composition::tests::empty(), cx);
+            crate::app::init(crate::composition::Composition::new("mallard-test"), cx);
             gpui_kit::open_window(
                 crate::app::window_options(WindowBounds::Windowed(Bounds {
                     origin: Default::default(),

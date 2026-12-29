@@ -81,7 +81,7 @@ impl MallardWindow {
             );
         }
         if let Some(tab) = tab {
-            editor_commands(&mut items, tab.editor.focus_handle(cx));
+            editor_commands(&mut items, tab.editor.read(cx), cx);
         }
         items.push(CommandItem::new().label(QUIT_LABEL).action(Box::new(Quit)));
         items
@@ -172,7 +172,7 @@ impl MallardWindow {
     }
 }
 
-fn editor_commands(items: &mut Vec<CommandItem>, editor: FocusHandle) {
+fn editor_commands(items: &mut Vec<CommandItem>, editor: &input::EditorState, cx: &App) {
     let edits: &[(&str, &dyn Action)] = &[
         ("Undo edit", &input::Undo),
         ("Redo edit", &input::Redo),
@@ -184,10 +184,9 @@ fn editor_commands(items: &mut Vec<CommandItem>, editor: FocusHandle) {
         ("Find and replace", &input::Replace),
         ("Indent selection", &input::Indent),
         ("Outdent selection", &input::Outdent),
-        ("Show completions", &input::ShowCompletions),
     ];
-    for &(label, action) in edits {
-        let focus = editor.clone();
+    let mut add = |label: &'static str, action: &dyn Action| {
+        let focus = editor.focus_handle(cx);
         let native = action.boxed_clone();
         items.push(
             CommandItem::new()
@@ -197,6 +196,12 @@ fn editor_commands(items: &mut Vec<CommandItem>, editor: FocusHandle) {
                     shortcut_row(label, Kbd::binding_for_action_in(&*native, &focus, window))
                 }),
         );
+    };
+    for &(label, action) in edits {
+        add(label, action);
+    }
+    if editor.lsp().completion_provider.is_some() {
+        add("Show completions", &input::ShowCompletions);
     }
 }
 

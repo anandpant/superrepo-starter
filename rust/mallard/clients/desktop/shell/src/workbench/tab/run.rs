@@ -56,15 +56,17 @@ impl QueryTab {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.param_count = params.len();
-        self.ensure_param_fields(window, cx);
-        for (field, value) in self.params.iter().zip(params) {
-            let text = match value {
-                serde_json::Value::Null => String::new(),
-                serde_json::Value::String(text) => text.clone(),
-                scalar => scalar.to_string(),
-            };
-            field.update(cx, |field, cx| field.set_value(text, window, cx));
+        if self.takes_parameters() {
+            self.param_count = params.len();
+            self.ensure_param_fields(window, cx);
+            for (field, value) in self.params.iter().zip(params) {
+                let text = match value {
+                    serde_json::Value::Null => String::new(),
+                    serde_json::Value::String(text) => text.clone(),
+                    scalar => scalar.to_string(),
+                };
+                field.update(cx, |field, cx| field.set_value(text, window, cx));
+            }
         }
         self.run_query(Some(params), journey, MAX_ROWS, cx);
     }

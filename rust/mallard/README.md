@@ -1,10 +1,10 @@
 # Mallard Foundry
 
-Mallard Foundry is a desktop SQL client for macOS and Linux. Browse the datasets and ontology objects your Foundry account can access, query them with Spark SQL, and inspect or copy the results. Bill can run read-only queries and cite them in an answer. The notebook saves those answers and steps locally.
+Mallard Foundry is a native SQL client for macOS and Linux built with Rust and GPUI Kit. Browse the datasets and ontology objects your Foundry account can access, query them with Spark SQL, and inspect or copy the results. Bill can run read-only queries and cite them in an answer. The notebook saves those answers and steps locally.
 
 ## Build the desktop app
 
-You can copy this directory to an empty folder and build it there. Run the commands below from the folder containing `Cargo.toml`. [Rustup](https://rustup.rs/) selects the pinned toolchain. Cargo fetches public dependencies from crates.io and GitHub. The build needs no Foundry credentials, CLI, Node.js or local ontology.
+Run these commands in `rust/mallard`, or copy this directory to an empty folder and build there. [Rustup](https://rustup.rs/) selects Rust 1.100. Cargo fetches public dependencies from crates.io and GitHub. You can build and test without Node.js, the Foundry CLI, credentials or a local ontology.
 
 On macOS, install the Xcode Command Line Tools. On Linux, the [installer](clients/desktop/install.sh) checks for desktop libraries and lists missing packages. Saving tokens on Linux requires `secret-tool` and a Secret Service keyring.
 
@@ -18,7 +18,7 @@ cargo build --release --locked -p mallard-foundry
 cargo run --release --locked -p mallard-foundry
 ```
 
-1. Choose **Connect Palantir Foundry** and enter your stack URL and a personal access token. Mallard stores the token in the macOS Keychain or the Linux keyring.
+1. Enter your stack URL and a personal access token in the Foundry connection form. Mallard stores the token in the macOS Keychain or the Linux keyring.
 2. Expand **Datasets** or **Ontology**. Choose a table and use **Preview** to inspect its rows. Keep datasets and ontology objects in separate queries.
 3. Open **Ask** and ask Bill about a table. Bill sends the question and query results to the model through the same stack. You need access to the stack’s model proxy. Select a citation to inspect the query behind an answer.
 
@@ -48,12 +48,10 @@ The installer adds **Mallard Foundry** to Applications on macOS or to the Linux 
 ## Check
 
 ```sh
-cargo fmt --all --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
-cargo test --workspace --locked
+./check.sh
 ```
 
-These checks use synthetic data. With the starter’s Node dependencies installed, `pnpm nx run mallard:check` runs the same commands. The app has no Nx build or test target, so it stays out of the web and ontology workflows.
+This runs rustfmt, Clippy, the workspace tests and the four-row Bill example. The desktop tests open a GPUI test window against a simulated stack. With the starter’s Node dependencies installed, `pnpm nx run mallard:check` runs the same script. The web and ontology workflows skip Mallard.
 
 To check the live desktop, set `FOUNDRY_URL` and `FOUNDRY_TOKEN` in your environment. The test runs `SELECT 42 AS n LIMIT 1` through Foundry SQL and asks Bill to cite the result. It uses Foundry compute and model quota without reading a dataset.
 
@@ -63,6 +61,14 @@ cargo test --locked -p mallard-foundry --test desktop -- --ignored --exact query
 
 ## Code layout
 
-[The app](apps/mallard-foundry/src/lib.rs) selects the Foundry connector and model provider. [Desktop](clients/desktop/) contains the shared window, editor, Arrow grid, notebook and Foundry connection form. [Sources](sources/foundry/) handles catalog and SQL requests. [Bill](agent/bill/) uses the [agent loop and tools](agent/) and the [Foundry model proxy](models/foundry/). The proxy selects the streaming protocol for each model. Claude uses the [Messages client](models/anthropic/).
+| Where to start                                         | What it does                                                                                          |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| [Desktop entry point](apps/mallard-foundry/src/lib.rs) | Connects the [GPUI shell](clients/desktop/shell/) to the [Foundry adapter](clients/desktop/foundry/). |
+| [Foundry data client](sources/foundry/)                | Browses datasets and ontology objects, runs SQL and returns Arrow batches.                            |
+| [Bill](agent/bill/)                                    | Uses the [agent loop](agent/loop/) and [tools](agent/tools/) to answer questions and cite queries.    |
+| [Model clients](models/foundry/)                       | Routes requests through the stack’s model proxy using the selected model’s streaming protocol.        |
+| [Shared interfaces](contracts/)                        | Defines the data, authentication and tool types the libraries exchange.                               |
+
+The data client, model clients and Bill can run without GPUI. The [standalone example](agent/bill/examples/foundry.rs) shows how to use them together.
 
 This directory adapts Mallard for Foundry and is distributed under the [Apache License 2.0](LICENSE). See the [icon credits](clients/desktop/shell/icon/labs/README.md) for third-party artwork.

@@ -394,6 +394,7 @@ impl MallardWindow {
     pub(super) fn offered(&self, command: &Command, cx: &App) -> bool {
         let comp = composition(cx);
         match command {
+            Summarize | FilterColumn => self.reads_duckdb(cx),
             ReplaceKey(kind) | RemoveKey(kind) => comp.model(*kind).is_some(),
             SaveAs(_) | ExportRows(_) | Sort(_) | View(_) | RetrySort(..) | RetrySummary => {
                 comp.engine.is_some()
@@ -438,9 +439,7 @@ impl MallardWindow {
             RunLast => !self.history.is_empty(),
             OtherSource => tab().is_some() && self.source_picker.read(cx).other_source().is_some(),
             FollowSystemAppearance => self.appearance.is_some(),
-            FilterColumn => {
-                self.reads_duckdb(cx) && self.selected_row(cx).is_some_and(CatalogRow::is_column)
-            }
+            FilterColumn => self.selected_row(cx).is_some_and(CatalogRow::is_column),
             DismissRestore | RetrySave | DiscardSession => self
                 .session_error
                 .as_ref()
@@ -511,7 +510,7 @@ impl MallardWindow {
                 .read(cx)
                 .selected_item()
                 .is_some_and(TreeItem::is_folder),
-            Summarize => self.reads_duckdb(cx) && self.picked_table(cx).is_some(),
+            Summarize => self.picked_table(cx).is_some(),
             TableAction(id) => self.table_action(id).is_some_and(|action| {
                 self.selected_row(cx)
                     .is_some_and(|row| !action.needs_row_counts || row.tracks_changes(&self.rows))

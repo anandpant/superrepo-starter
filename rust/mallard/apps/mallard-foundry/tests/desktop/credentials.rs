@@ -113,6 +113,38 @@ fn run_sql(tab: &Entity<QueryTab>, cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_parameterized_history_entry_does_not_block_the_next_foundry_query(cx: &mut TestAppContext) {
+    use mallard_desktop_shell::app::saved::{Ran, RanOutcome};
+    keychain::use_memory_for_tests();
+    let (url, seen) = stack::serve(respond);
+    connection(&url).store(stack::TOKEN).unwrap();
+    let mut session = saved(&url);
+    session.history.push(Ran {
+        sql: "SELECT $1".into(),
+        params: vec![json!(123)],
+        at: 0,
+        took_ms: 1,
+        outcome: RanOutcome::Rows {
+            rows: 1,
+            truncated: false,
+        },
+    });
+    let desktop = Desktop::restore(session, cx);
+    desktop.click("nav-explore", cx);
+    desktop.frame(cx, |w, cx| w.press(keys::LAST_RUN, cx));
+    let tab = desktop.active(cx);
+    wait(cx, 5, |cx| cx.update(|cx| !tab.read(cx).is_running()));
+    assert!(!seen.lock().unwrap().iter().any(|r| r.contains("SELECT $1")));
+    desktop.frame(cx, |w, cx| {
+        assert_eq!(tab.read(cx).sql(cx), "SELECT $1");
+        let editor = tab.read(cx).editor.clone();
+        editor.update(cx, |editor, cx| editor.set_value(SQL.to_owned(), w, cx));
+    });
+    run_sql(&tab, cx);
+    cx.update(|cx| assert_eq!(tab.read(cx).table.read(cx).dump(cx).1.len(), 4));
+}
+
+#[gpui_kit::test]
 fn bill_uses_the_current_stack_even_when_another_was_saved_last(cx: &mut TestAppContext) {
     keychain::use_memory_for_tests();
     let (url, first) = stack::serve(respond);

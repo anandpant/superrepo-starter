@@ -88,7 +88,7 @@ The `@foundry/*` and `@palantir/*` packages are not on npmjs.org. Every Foundry 
 
 ## Query Foundry from the desktop
 
-[Mallard Foundry](rust/mallard/README.md) is a standalone Rust app for macOS and Linux. Browse datasets and ontology objects, run SQL, or ask Bill a question and follow the cited queries in your local notebook. The app connects directly to your Foundry stack. Bill uses the stack’s model proxy.
+[Mallard Foundry](rust/mallard/README.md) is a standalone Rust and GPUI app for macOS and Linux. Browse datasets and ontology objects, run SQL, or ask Bill a question and follow the cited queries in your local notebook. The app connects directly to your Foundry stack. Bill uses the stack’s model proxy.
 
 With Rust installed through rustup, run this from the repository root.
 
@@ -96,8 +96,8 @@ With Rust installed through rustup, run this from the repository root.
 rust/mallard/clients/desktop/install.sh
 ```
 
-You can skip the Foundry CLI, pnpm and ontology setup. To try Bill without a desktop or a Foundry account, run the [four-row example](rust/mallard/README.md#try-bill-without-the-desktop).
+Run `rust/mallard/check.sh` to test the desktop against a simulated stack. You can skip the Foundry CLI, pnpm and ontology setup. To try Bill without a desktop or a Foundry account, run the [four-row example](rust/mallard/README.md#try-bill-without-the-desktop).
 
 ## License
 
-[MIT](LICENSE)
+The starter uses the [MIT license](LICENSE). Mallard Foundry uses [Apache 2.0](rust/mallard/LICENSE).
