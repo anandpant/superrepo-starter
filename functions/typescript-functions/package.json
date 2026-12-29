@@ -20,8 +20,8 @@
     "@ontology/sdk": "link:../../ontology/osdk-output/ontology",
     "@opentelemetry/api": "1.9.1",
     "@opentelemetry/api-logs": "0.215.0",
-    "@osdk/api": "2.106.0",
-    "@osdk/client": "2.106.0",
+    "@osdk/api": "2.107.0",
+    "@osdk/client": "2.107.0",
     "@osdk/functions": "1.34.0",
     "@palantir/functions-sources": "0.76.0"
   },

@@ -8,14 +8,14 @@
   },
   "dependencies": {
     "@ontology/sdk": "link:./osdk-output/ontology",
-    "@osdk/api": "2.106.0",
-    "@osdk/client": "2.106.0",
-    "@osdk/generator-converters.preview": "0.73.0",
-    "@osdk/maker": "0.102.0",
-    "@osdk/maker-experimental": "0.102.0",
-    "@osdk/maker-import": "0.65.0",
-    "@osdk/seed-compiler": "0.21.0",
-    "@osdk/seed-helpers": "0.37.0"
+    "@osdk/api": "2.107.0",
+    "@osdk/client": "2.107.0",
+    "@osdk/generator-converters.preview": "0.74.0",
+    "@osdk/maker": "0.103.0",
+    "@osdk/maker-experimental": "0.103.0",
+    "@osdk/maker-import": "0.66.0",
+    "@osdk/seed-compiler": "0.22.0",
+    "@osdk/seed-helpers": "0.38.0"
   },
   "devDependencies": {
     "typescript": "5.9.3"
