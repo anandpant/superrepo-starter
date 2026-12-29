@@ -123,8 +123,23 @@ async fn an_object_query_sends_a_row_limit_and_flags_a_result_that_fills_foundry
 }
 
 #[tokio::test]
+async fn the_test_stack_accepts_cancellation_after_an_aborted_connection() {
+    let (url, seen) = stack::serve(|_| json(204, ""));
+    let address = url.strip_prefix("http://").unwrap();
+    drop(std::net::TcpStream::connect(address).unwrap());
+
+    let foundry = Foundry::new(&url, stack::TOKEN).unwrap();
+    foundry.cancel(ID).await.unwrap();
+    assert_eq!(
+        *seen.lock().unwrap(),
+        [format!("POST /api/v2/sqlQueries/{ESCAPED}/cancel")]
+    );
+}
+
+#[tokio::test]
 async fn failures_keep_foundrys_reason_and_a_dropped_query_is_cancelled() {
-    let (foundry, seen) = serve(|request| {
+    let (send, mut calls) = tokio::sync::mpsc::unbounded_channel();
+    let (foundry, _) = serve(move |request| {
         if request.contains("missing_column") {
             return json(
                 200,
@@ -134,6 +149,7 @@ async fn failures_keep_foundrys_reason_and_a_dropped_query_is_cancelled() {
         if request.starts_with("POST /api/v2/sqlQueries/execute") {
             return json(200, &format!(r#"{{"type":"running","queryId":"{ID}"}}"#));
         }
+        send.send(request.to_owned()).unwrap();
         if request.ends_with("/getStatus") {
             return json(200, &format!(r#"{{"type":"running","queryId":"{ID}"}}"#));
         }
@@ -152,20 +168,15 @@ async fn failures_keep_foundrys_reason_and_a_dropped_query_is_cancelled() {
     assert_eq!(refused.status, 400);
     assert!(refused.message.starts_with("[UNRESOLVED_COLUMN]"));
 
-    let slow = foundry.query(request("SELECT 1", 5));
-    assert!(
-        tokio::time::timeout(Duration::from_millis(400), slow)
-            .await
-            .is_err()
-    );
-    let cancel = format!("POST /api/v2/sqlQueries/{ESCAPED}/cancel");
-    for _ in 0..50 {
-        if seen.lock().unwrap().contains(&cancel) {
-            return;
+    tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::select! {
+            _ = foundry.query(request("SELECT 1", 5)) => panic!("running query ended before cancellation"),
+            call = calls.recv() => assert_eq!(call.unwrap(), format!("GET /api/v2/sqlQueries/{ESCAPED}/getStatus")),
         }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    panic!("no cancel in {:?}", seen.lock().unwrap());
+        assert_eq!(calls.recv().await.unwrap(), format!("POST /api/v2/sqlQueries/{ESCAPED}/cancel"));
+    })
+    .await
+    .expect("expected a status poll followed by cancellation");
 }
 
 #[test]

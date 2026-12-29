@@ -29,7 +29,18 @@ pub fn serve_with_token(
     thread::spawn(move || {
         for socket in listener.incoming() {
             let mut socket = socket.unwrap();
-            let (request, token) = read_request(&mut socket);
+            let (request, token) = match read_request(&mut socket) {
+                Ok(request) => request,
+                Err(error)
+                    if matches!(
+                        error.kind(),
+                        io::ErrorKind::UnexpectedEof | io::ErrorKind::ConnectionReset
+                    ) =>
+                {
+                    continue;
+                }
+                Err(error) => panic!("{error}"),
+            };
             log.lock().unwrap().push(request.clone());
             let (status, kind, body) = answer(&request, &token);
             let sent = write!(
@@ -52,14 +63,17 @@ pub fn serve_with_token(
     (url, seen)
 }
 
-fn read_request(socket: &mut TcpStream) -> (String, String) {
+fn read_request(socket: &mut TcpStream) -> io::Result<(String, String)> {
     let mut reader = io::BufReader::new(socket);
     let mut first = String::new();
-    reader.read_line(&mut first).unwrap();
+    reader.read_line(&mut first)?;
     let (mut length, mut token) = (0, None);
     loop {
         let mut line = String::new();
-        reader.read_line(&mut line).unwrap();
+        reader.read_line(&mut line)?;
+        if !line.ends_with('\n') {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
         if line.trim().is_empty() {
             break;
         }
@@ -71,7 +85,7 @@ fn read_request(socket: &mut TcpStream) -> (String, String) {
         }
     }
     let mut body = vec![0; length];
-    reader.read_exact(&mut body).unwrap();
+    reader.read_exact(&mut body)?;
     let request = format!(
         "{} {}",
         first
@@ -83,7 +97,7 @@ fn read_request(socket: &mut TcpStream) -> (String, String) {
     )
     .trim()
     .to_owned();
-    (request, token.expect("missing bearer token"))
+    Ok((request, token.expect("missing bearer token")))
 }
 
 pub fn json(status: u16, body: &str) -> (u16, String, Vec<u8>) {
