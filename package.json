@@ -17,7 +17,7 @@
   },
   "devDependencies": {
     "@types/node": "22.20.8",
-    "nx": "21.6.11",
+    "nx": "24.1.1",
     "prettier": "3.10.3",
     "typescript": "5.9.3"
   },
