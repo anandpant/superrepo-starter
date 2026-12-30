@@ -2,10 +2,9 @@
   "private": true,
   "name": "superrepo-starter",
   "version": "0.0.0",
-  "description": "Palantir SuperRepo starter: ontology as code, TypeScript functions and a Next.js app in one pnpm + Nx monorepo",
+  "description": "Palantir SuperRepo starter: ontology as code and a Next.js app in one pnpm + Nx monorepo",
   "license": "MIT",
   "scripts": {
-    "pnpm:devPreinstall": "node scripts/ensure-foundry-npmrc.js",
     "dev": "nx run web:dev:local",
     "dev:remote": "nx run web:dev",
     "build": "nx run-many -t build",
