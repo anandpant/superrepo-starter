@@ -2,7 +2,7 @@
 
 import { Providers } from './Providers';
 import { Todos } from './Todos';
-import { isLocalOntology } from '../lib/client';
+import { isLocalOntology } from '../lib/ontology';
 
 export function TodoApp() {
   return (

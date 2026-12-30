@@ -1,18 +1,9 @@
-// Dev-only launcher for web:dev and web:dev:local, not production builds.
-// Foundry ships smartClientPlugin() in @osdk/vite-plugin-superrepo for Vite,
-// with no Next.js equivalent. This launcher and next.config.js cover its
-// discovery, API proxy and CA trust responsibilities for Next.
-// Foundry's local ontology serves HTTPS with a CLI-generated CA. Next's rewrites
-// do not expose a custom HTTPS agent, so trust that CA via NODE_EXTRA_CA_CERTS.
-// Node reads this variable only at startup; setting it in next.config.js is too
-// late. This process sets it before spawning Next, preserving TLS verification.
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { loadEnvConfig } = require('@next/env');
 
 // The CLI chooses the server port and publishes its URL, PID, and CA path here.
-// Shared with next.config.js so the API proxy uses the same discovered server.
 function readLocalOntology() {
   const file = path.resolve(
     __dirname,
@@ -53,6 +44,7 @@ if (require.main === module) {
   loadEnvConfig(path.resolve(__dirname, '..'), true);
   if (process.env.NEXT_PUBLIC_USE_LOCAL_ONTOLOGY === 'true') {
     const discovery = readLocalOntology();
+    process.env.LOCAL_ONTOLOGY_URL = discovery.url;
     if (discovery.caCertPath)
       process.env.NODE_EXTRA_CA_CERTS = discovery.caCertPath;
   }

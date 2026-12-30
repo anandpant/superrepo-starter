@@ -49,9 +49,9 @@ importers:
       '@osdk/oauth':
         specifier: 1.16.0
         version: 1.16.0
-      '@osdk/react':
-        specifier: 2.107.0
-        version: 2.107.0(@osdk/api@2.107.0)(@osdk/client@2.107.0)(@osdk/foundry.admin@2.94.0)(@osdk/foundry.core@2.94.0)(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tanstack/react-query':
+        specifier: 5.108.9
+        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
       next:
         specifier: 15.5.31
         version: 15.5.31(@opentelemetry/api@1.9.1)(@types/node@22.20.8)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -443,15 +443,6 @@ packages:
     resolution: {integrity: sha512-gLyJlPHPZYdAk1JENA9LeHejZe1Ti77/pTeFm/nMXmQH/HFZlcS/O2XJB+L8fkbrNSqhdtlvjBVjxwUYanNH5Q==}
     engines: {node: '>=8.0.0'}
 
-  '@osdk/aip-core@0.13.0':
-    resolution: {integrity: sha512-Lm+/KpRLmU6Icsr36NA8hzPGBF4oPRI7J5CpZp3wFc29OoITRjwU9xTB3TBRipoObVFJwZ9FS0GfbeFeVUV/UA==}
-    peerDependencies:
-      '@ai-sdk/provider': ^3.0.0
-      '@osdk/client': 2.107.0
-    peerDependenciesMeta:
-      '@ai-sdk/provider':
-        optional: true
-
   '@osdk/api@2.107.0':
     resolution: {integrity: sha512-B9mC1yuT7vZ5HOYVehrmOi0A107PLueamgxXu+Lg1yBb/wIsWh843HvS7iGHbkLKQJH2H2dJaol4qCWvs+OuWg==}
 
@@ -528,11 +519,6 @@ packages:
   '@osdk/generator@2.107.0':
     resolution: {integrity: sha512-txIwZJRNWH9Wdsq8YMfjrJeqzwRxJ3LiBEsGAk8mYiBAcrm7CCW9HPX4q0ZU+IU3buS1sg3OvrP1zOfGyNbBoQ==}
 
-  '@osdk/language-models@0.12.0':
-    resolution: {integrity: sha512-9HsvuzyldSQOS1BUB4g5mKj3f5Zr3OQb1I+3tDC56o7HnM2/1j639VD1LDl064NjONXJ5xsCZj6PQ2UDZejw6w==}
-    peerDependencies:
-      '@osdk/client': 2.107.0
-
   '@osdk/maker-experimental@0.103.0':
     resolution: {integrity: sha512-kxo2BcV5AFciqc3rl6+A3KrYywFNg1aqZStqux618iTceMv8AHtodZV4ifuL7zrZtyQWO1CNnkSJvdXXkhI/ag==}
     hasBin: true
@@ -547,22 +533,6 @@ packages:
 
   '@osdk/oauth@1.16.0':
     resolution: {integrity: sha512-ImU6UXo9Ljg5YMNilEp00QpuGQd2tdWtd7DX2YFaPEIW6D0q1HlUmnPBO0CYqJNXy2jhJL0Bnx65pS/jYV1Qvw==}
-
-  '@osdk/react@2.107.0':
-    resolution: {integrity: sha512-ZqjmEKwgDRNv+SxsEakK+xd2EUe7toBrmC33aC7owQGq5fmI3+8mD/4Yvulgg9VQ1Ue7d9Ok52RUAA1DlK9R9Q==}
-    peerDependencies:
-      '@osdk/api': 2.107.0
-      '@osdk/client': 2.107.0
-      '@osdk/foundry.admin': '*'
-      '@osdk/foundry.core': '*'
-      '@types/react': ^17 || ^18 || ^19
-      react: ^17 || ^18 || ^19
-      react-dom: ^17 || ^18 || ^19
-    peerDependenciesMeta:
-      '@osdk/foundry.admin':
-        optional: true
-      '@osdk/foundry.core':
-        optional: true
 
   '@osdk/seed-compiler@0.22.0':
     resolution: {integrity: sha512-7NYW1eQ/H0HOR0y+r3ELFrJd+p9AcybKw2pBqrlkwPaTm2Had38wWX5JOPpWW1L2thjwhzlRw+fY3XFBvimT1w==}
@@ -782,6 +752,18 @@ packages:
 
   '@swc/helpers@0.5.15':
     resolution: {integrity: sha512-JQ5TuMi45Owi4/BIMAJBoSQoOJu12oOk/gADqlcUL9JEdHB8vyjUSsxqeNXnmXHjYKMi2WcYtezGEEhqUI/E2g==}
+
+  '@tanstack/query-core@5.108.9':
+    resolution: {integrity: sha512-ymbA7PTXmWQPAxCnw6FyOzsQuUQih6RbA0SE3hUIVitjIbgR0uni2RBg/hmCs5TiPJlQTidtDfwK6DRUrb7zRw==}
+
+  '@tanstack/react-query@5.108.9':
+    resolution: {integrity: sha512-YXyY8FDAJhBCoHvvHjbNCHsjIOgUMNMMmzrV+SMGzkMrLtxFOgPP7C0bvtEOQhYFmNqWVQa07xf93IbaX8aiww==}
+    peerDependencies:
+      '@types/react': ^18 || ^19
+      react: ^18 || ^19
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   '@ts-morph/common@0.30.0':
     resolution: {integrity: sha512-Hs2ZnPep+xX/q0bVp8kM5pqUuZ6SxEXYN4eSet71lQmTS+ydtMt8/klZfsHC16oGCnErzqyAcrVLK42UmoOJHg==}
@@ -1930,11 +1912,6 @@ snapshots:
   '@opentelemetry/api@1.9.1':
     optional: true
 
-  '@osdk/aip-core@0.13.0(@osdk/client@2.107.0)':
-    dependencies:
-      '@osdk/client': 2.107.0
-      '@osdk/language-models': 0.12.0(@osdk/client@2.107.0)
-
   '@osdk/api@2.107.0':
     dependencies:
       '@types/geojson': 7946.0.16
@@ -2137,12 +2114,6 @@ snapshots:
       prettier: 3.10.3
       tiny-invariant: 1.3.3
 
-  '@osdk/language-models@0.12.0(@osdk/client@2.107.0)':
-    dependencies:
-      '@osdk/client': 2.107.0
-      '@osdk/shared.client': 1.0.1
-      '@osdk/shared.client2': 1.0.0
-
   '@osdk/maker-experimental@0.103.0(@types/node@22.20.8)(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3)':
     dependencies:
       '@osdk/api': 2.107.0
@@ -2213,21 +2184,6 @@ snapshots:
       oauth4webapi: 2.17.0
       tiny-invariant: 1.3.3
       typescript-event-target: 1.1.2
-
-  '@osdk/react@2.107.0(@osdk/api@2.107.0)(@osdk/client@2.107.0)(@osdk/foundry.admin@2.94.0)(@osdk/foundry.core@2.94.0)(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
-    dependencies:
-      '@osdk/aip-core': 0.13.0(@osdk/client@2.107.0)
-      '@osdk/api': 2.107.0
-      '@osdk/client': 2.107.0
-      '@types/react': 19.3.4
-      fast-deep-equal: 3.1.3
-      react: 19.3.1
-      react-dom: 19.3.1(react@19.3.1)
-    optionalDependencies:
-      '@osdk/foundry.admin': 2.94.0
-      '@osdk/foundry.core': 2.94.0
-    transitivePeerDependencies:
-      - '@ai-sdk/provider'
 
   '@osdk/seed-compiler@0.22.0(@osdk/api@2.107.0)(@osdk/client@2.107.0)':
     dependencies:
@@ -2401,6 +2357,15 @@ snapshots:
   '@swc/helpers@0.5.15':
     dependencies:
       tslib: 2.9.1
+
+  '@tanstack/query-core@5.108.9': {}
+
+  '@tanstack/react-query@5.108.9(@types/react@19.3.4)(react@19.3.1)':
+    dependencies:
+      '@tanstack/query-core': 5.108.9
+      react: 19.3.1
+    optionalDependencies:
+      '@types/react': 19.3.4
 
   '@ts-morph/common@0.30.0':
     dependencies:
