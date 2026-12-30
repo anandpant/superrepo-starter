@@ -42,9 +42,8 @@ jobs:
 
       - name: Check Foundry setup
         env:
-          FOUNDRY_TOKEN: ${{ secrets.FOUNDRY_TOKEN }}
           FOUNDRY_DEPLOY_TOKEN: ${{ secrets.FOUNDRY_DEPLOY_TOKEN }}
-        run: bash scripts/ci/check-foundry-setup.sh FOUNDRY_TOKEN FOUNDRY_DEPLOY_TOKEN
+        run: bash scripts/ci/check-foundry-setup.sh FOUNDRY_DEPLOY_TOKEN
 
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0
 
@@ -54,13 +53,8 @@ jobs:
 
       - name: Install dependencies
         env:
-          TOKEN: ${{ secrets.FOUNDRY_TOKEN }}
           NX_WRAPPER_SKIP_INSTALL: true
-        run: |
-          registry="$FOUNDRY_URL/artifacts/api/repositories/ri.superrepo-templates-bundle.main.artifacts.repository/contents/release/npm/"
-          SCOPE=@foundry REGISTRY_URL="$registry" bash .github/scripts/setup-npm-registry.sh
-          SCOPE=@palantir REGISTRY_URL="$registry" bash .github/scripts/setup-npm-registry.sh
-          pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       # No `foundry login` on a runner: the CLI reads the token from
       # FOUNDRY_CLI_TOKEN_PATH and the host from FOUNDRY_EXTERNAL_HOST.

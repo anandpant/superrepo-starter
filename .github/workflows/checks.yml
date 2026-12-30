@@ -14,7 +14,7 @@ env:
 
 jobs:
   checks:
-    # The starter itself keeps the YOUR-STACK placeholder, so it can't run these.
+    # The starter itself has no Foundry stack, so it can't run these.
     # Repos made from it are not templates and get told what to set up.
     if: ${{ !github.event.repository.is_template }}
     runs-on: ubuntu-latest
@@ -43,21 +43,6 @@ jobs:
         with:
           node-version-file: package.json
           cache: pnpm
-
-      # CI has no token helper: each private registry gets an explicit token.
-      - name: Setup @foundry npm registry
-        uses: ./.github/actions/setup-npm-registry
-        with:
-          scope: '@foundry'
-          registry-url: ${{ vars.FOUNDRY_URL }}/artifacts/api/repositories/ri.superrepo-templates-bundle.main.artifacts.repository/contents/release/npm/
-          token: ${{ secrets.FOUNDRY_TOKEN }}
-
-      - name: Setup @palantir npm registry
-        uses: ./.github/actions/setup-npm-registry
-        with:
-          scope: '@palantir'
-          registry-url: ${{ vars.FOUNDRY_URL }}/artifacts/api/repositories/ri.superrepo-templates-bundle.main.artifacts.repository/contents/release/npm/
-          token: ${{ secrets.FOUNDRY_TOKEN }}
 
       - run: pnpm install --frozen-lockfile
         env:
