@@ -1,4 +1,4 @@
-minCliVersion: '0.343.0'
+minCliVersion: '0.580.0'
 components:
   - type: ONTOLOGY
     path: ./ontology
