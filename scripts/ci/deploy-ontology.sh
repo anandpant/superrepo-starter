@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the SuperRepo bundle and installs it on Foundry. Run from the repo
-# root after CI has configured registries and Foundry CLI auth.
+# root after CI has configured Foundry CLI auth.
 set -euo pipefail
 
 : "${FOUNDRY_URL:?FOUNDRY_URL is required}"
