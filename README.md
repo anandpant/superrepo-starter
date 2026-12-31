@@ -4,6 +4,8 @@ A minimal [Palantir SuperRepo](https://www.palantir.com/docs/foundry/superrepo/o
 
 It is the tooling [Codestrap](https://codestrap.me) uses to ship production apps on the Palantir ontology, cut down to a todo app. It comes from the talk _Accelerate Delivery with Palantir SuperRepo_.
 
+You can [build Mallard Foundry with Bill](#build-mallard-foundry) without setting up the web app or ontology.
+
 ```text
 rust/mallard/             optional Foundry desktop SQL client with Bill
 ontology/                 ontology as code + seed data   → @ontology/sdk (generated)
@@ -66,17 +68,22 @@ Stop `pnpm dev` before running `pnpm test`. Both commands start the local ontolo
 - **Product name.** Set `bundle.name`, the artifact id in `bundle.mavenCoordinate` and `apiNamespace` in [`foundry.yml`](foundry.yml) before the first deploy.
 - **More apps or packages.** Add them under `apps/` and give them a `project.json` with `implicitDependencies: ["ontology"]`. They then import `@ontology/sdk` like `apps/web` does.
 
-## Query Foundry from the desktop
+## Build Mallard Foundry
 
-[Mallard Foundry](rust/mallard/README.md) is a standalone Rust and GPUI app for macOS and Linux. Browse datasets and ontology objects, run SQL, or ask Bill a question and follow the cited queries in your local notebook. The app connects directly to your Foundry stack. Bill uses the stack’s model proxy.
+[Mallard Foundry](rust/mallard/README.md) is a desktop app for browsing Foundry data, running SQL and asking Bill questions. The build requires [rustup](https://rustup.rs/) and [platform dependencies](rust/mallard/README.md#build-the-desktop-app). You can skip pnpm, the Foundry CLI and stack credentials.
 
-With Rust installed through rustup, run this from the repository root.
+To build a release without installing it, run this from the repository root.
 
 ```bash
-rust/mallard/clients/desktop/install.sh
+rust/mallard/clients/desktop/package.sh
 ```
 
-Run `rust/mallard/check.sh` to test the desktop against a simulated stack. You can skip the Foundry CLI, pnpm and ontology setup. To try Bill without a desktop or a Foundry account, run the [four-row example](rust/mallard/README.md#try-bill-without-the-desktop).
+The archive in `rust/mallard/target/dist/` matches your OS and CPU architecture.
+
+- **macOS** — Unzip the archive and drag **Mallard Foundry.app** to Applications.
+- **Linux** — Extract the `.tar.gz` and run `./install.sh` inside the extracted folder.
+
+To build and install directly, run `rust/mallard/clients/desktop/install.sh` instead. See how to [connect to Foundry](rust/mallard/README.md#connect-to-foundry), [test against a simulated stack](rust/mallard/README.md#check) or [try Bill without an account](rust/mallard/README.md#try-bill-without-the-desktop).
 
 ## License
 

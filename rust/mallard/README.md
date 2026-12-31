@@ -6,7 +6,8 @@ Mallard Foundry is a native SQL client for macOS and Linux built with Rust and G
 
 Run these commands in `rust/mallard`, or copy this directory to an empty folder and build there. [Rustup](https://rustup.rs/) selects Rust 1.100. Cargo fetches public dependencies from crates.io and GitHub. You can build and test without Node.js, the Foundry CLI, credentials or a local ontology.
 
-On macOS, install the Xcode Command Line Tools. On Linux, the [installer](clients/desktop/install.sh) checks for build dependencies and lists missing packages. Run the app in an X11 or Wayland session with a working Vulkan driver. Saving tokens requires `secret-tool` and a Secret Service keyring on Linux.
+- **macOS** — Install the Xcode Command Line Tools with `xcode-select --install`.
+- **Linux** — Install a C/C++ toolchain, pkg-config and development libraries for XCB, xkbcommon, xkbcommon-x11, Wayland and Vulkan. The [source installer](clients/desktop/install.sh) lists missing packages for apt, dnf and pacman. To run the app, use X11 or Wayland with a working Vulkan driver. Saving tokens requires `secret-tool` and a Secret Service keyring.
 
 If the window opens black with Mesa software rendering, update the Vulkan driver. On Debian 12, the same app showed a black window with Mesa 22.3.6 and rendered correctly with Mesa 25.0.7 from backports.
 
@@ -40,12 +41,17 @@ See [Bill’s integration guide](agent/bill/README.md) to use a live model, quer
 
 ## Install or package
 
-```sh
-./clients/desktop/install.sh
-./clients/desktop/package.sh
-```
+From `rust/mallard`, choose one command. Each builds the release binary from source.
 
-The installer adds **Mallard Foundry** to Applications on macOS or to the Linux desktop menu. Run it with `--uninstall` to remove the app and keep your profile. The packaging command writes a zip on macOS or a tarball on Linux under `target/dist/` for the current machine's architecture. It does not publish a release.
+| Command                                      | Result                                                                                                       |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `./clients/desktop/install.sh`               | Installs **Mallard Foundry** in Applications on macOS or in the Linux desktop menu.                          |
+| `./clients/desktop/package.sh`               | Creates a macOS `.zip` or Linux `.tar.gz` in `target/dist/` for the build machine’s OS and CPU architecture. |
+| `./clients/desktop/install.sh --bundle-only` | Creates `target/release/Mallard Foundry.app` on macOS without installing or archiving it.                    |
+
+To install from an archive, extract it on a matching machine. On macOS, drag **Mallard Foundry.app** to Applications. The app has an ad hoc signature and is not notarized. On Linux, run `./install.sh` in the extracted folder. It uses the included binary. Neither archive requires Rust to run.
+
+Run the installer with `--uninstall` to remove the app and keep your profile. Packaging does not publish a release.
 
 ## Check
 
