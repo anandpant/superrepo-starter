@@ -53,7 +53,19 @@ The installer adds **Mallard Foundry** to Applications on macOS or to the Linux 
 ./check.sh
 ```
 
-This runs rustfmt, Clippy, the workspace tests and the four-row Bill example. The desktop tests open a GPUI test window against a simulated stack. With the starter’s Node dependencies installed, `pnpm nx run mallard:check` runs the same script. The web and ontology workflows skip Mallard.
+This runs rustfmt, Clippy, the workspace tests and the four-row Bill example. The desktop tests open a GPUI test window against a simulated stack.
+
+In the starter, Nx treats the Cargo workspace as one project, `mallard`. A change to Bill, the desktop, a shared crate or `Cargo.lock` selects `mallard:check`. Markdown edits skip the check. The web and ontology workflows use separate targets.
+
+From the repository root with Node dependencies installed, use Nx 24 to see affected projects, explain task selection or run the check.
+
+```sh
+pnpm nx graph --affected
+pnpm nx affected -t check typecheck test build --explain
+pnpm nx affected -t check
+```
+
+To run `./check.sh` regardless of what changed, use `pnpm nx run mallard:check`.
 
 To check the live desktop, set `FOUNDRY_URL` and `FOUNDRY_TOKEN` in your environment. The test runs `SELECT 42 AS n LIMIT 1` through Foundry SQL and asks Bill to cite the result. It uses Foundry compute and model quota without reading a dataset.
 

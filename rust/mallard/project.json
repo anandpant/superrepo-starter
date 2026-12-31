@@ -6,6 +6,11 @@
     "check": {
       "executor": "nx:run-commands",
       "cache": false,
+      "inputs": [
+        "{projectRoot}/**/*",
+        "!{projectRoot}/**/*.md",
+        { "externalDependencies": [] }
+      ],
       "options": {
         "cwd": "{projectRoot}",
         "command": "./check.sh"
